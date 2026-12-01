@@ -1,4 +1,4 @@
-# 协作邮件中心 v0.2.0 - Windows 部署版
+# 协作邮件中心 v0.3.0 - Windows 部署版
 
 本版与原 Docker 版使用相同的邮件处理程序，增加 Windows 原生安装、启动、停止和状态检查脚本。不需要 Docker、WSL 或管理员权限，也不会安装 Windows 系统服务。
 
@@ -53,7 +53,7 @@
 
 ## 草稿审核、AI 和升级
 
-请参阅 [README-Workflow.md](README-Workflow.md)。使用 Configure.cmd 设置 AI_MODE、AI_BASE_URL、AI_MODEL 和 AI_API_KEY；AI 默认关闭。升级前请先停止旧版并备份 data 与 .env。
+请参阅 [README-Workflow.md](README-Workflow.md)。使用 Configure.cmd 设置 AI_MODE、AI_BASE_URL、AI_MODEL 和 AI_API_KEY；AI 默认关闭。升级前请先停止旧版并备份 data 与 .env。新增规则与草稿自动保存见 [README-Rules.md](README-Rules.md)。
 
 ## 版本和测试范围
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
 import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
-import workflow, sys
+import workflow, automation_rules as ar, sys
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS outgoing(id INTEGER PRIMARY KEY, request_id TEXT UNIQ
 CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
         workflow.schema(c,recover)
+        ar.schema(c)
         # An interrupted send is ambiguous, never automatically retry it.
         if recover: c.execute("UPDATE outgoing SET status='unknown',error='进程在发送期间停止' WHERE status='sending'")
 def audit(c,u,mid,action,detail=''):
@@ -69,7 +70,8 @@ def ingest(provider,remote_id,raw):
         else:
             mid=c.execute('INSERT INTO messages(sender,reply_to,subject,body,mid,stamp,fp,refs) VALUES(?,?,?,?,?,?,?,?)',tuple(p[k] for k in ('sender','reply_to','subject','body','mid','stamp','fp','refs'))).lastrowid
         c.execute('INSERT INTO sources VALUES(?,?,?,?)',(provider,remote_id,mid,raw)); audit(c,None,mid,'merge' if match else 'receive',provider)
-        if not match and workflow.ai_mode()=='auto':
+        if not match: ar.apply(c,sys.modules[__name__],mid,'incoming')
+        if not match and getmsg(c,mid)['status']=='open' and workflow.ai_mode()=='auto':
             try:workflow.ai_config()
             except ValueError:pass
             else:workflow.enqueue(c,mid,p['fp'])
@@ -191,7 +193,7 @@ def trigger_sync(u=Depends(user)):
 def messages(status:str='open',q:str='',u=Depends(user)):
     if status not in ('open','done','archived','trash','mine','all'):raise HTTPException(400,'状态无效')
     with db() as c:
-        sql='''SELECT m.id,m.sender,m.subject,m.stamp,m.status,m.owner,u.name owner_name,(SELECT group_concat(DISTINCT provider) FROM sources WHERE message_id=m.id) providers,(SELECT count(*) FROM sources WHERE message_id=m.id) copies,EXISTS(SELECT 1 FROM seen WHERE user_id=? AND message_id=m.id) seen FROM messages m LEFT JOIN users u ON u.id=m.owner WHERE (m.subject LIKE ? OR m.sender LIKE ? OR m.body LIKE ?)'''; args=[u['id']]+['%'+q+'%']*3
+        sql='''SELECT m.id,m.sender,m.subject,m.stamp,m.status,m.owner,u.name owner_name,(SELECT group_concat(tag,'、') FROM message_tags WHERE message_id=m.id) tags,(SELECT priority FROM message_priority WHERE message_id=m.id) rule_priority,(SELECT group_concat(DISTINCT provider) FROM sources WHERE message_id=m.id) providers,(SELECT count(*) FROM sources WHERE message_id=m.id) copies,EXISTS(SELECT 1 FROM seen WHERE user_id=? AND message_id=m.id) seen FROM messages m LEFT JOIN users u ON u.id=m.owner WHERE (m.subject LIKE ? OR m.sender LIKE ? OR m.body LIKE ? OR EXISTS(SELECT 1 FROM message_tags WHERE message_id=m.id AND tag LIKE ?))'''; args=[u['id']]+['%'+q+'%']*4
         if status=='mine':sql+=' AND m.owner=? AND m.status=\'open\'';args.append(u['id'])
         elif status!='all':sql+=' AND m.status=?';args.append(status)
         return [dict(r) for r in c.execute(sql+' ORDER BY m.stamp DESC,m.id DESC LIMIT 300',args)]
@@ -202,7 +204,7 @@ def getmsg(c,mid):
 @app.get('/api/messages/{mid}')
 def detail(mid:int,u=Depends(user)):
     with db() as c:
-        m=dict(getmsg(c,mid)); c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(u['id'],mid)); audit(c,u,mid,'view'); src=[dict(r) for r in c.execute('SELECT provider,remote_id,length(raw) size FROM sources WHERE message_id=? ORDER BY provider',(mid,))]; m['sources']=src
+        m=dict(getmsg(c,mid)); c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(u['id'],mid)); audit(c,u,mid,'view'); src=[dict(r) for r in c.execute('SELECT provider,remote_id,length(raw) size FROM sources WHERE message_id=? ORDER BY provider',(mid,))]; m['sources']=src; m['tags']=[r[0] for r in c.execute('SELECT tag FROM message_tags WHERE message_id=? ORDER BY tag',(mid,))]; pr=c.execute('SELECT priority FROM message_priority WHERE message_id=?',(mid,)).fetchone(); m['rule_priority']=pr[0] if pr else None
         raw=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC LIMIT 1",(mid,)).fetchone()[0]; m['attachments']=[{'name':n,'size':len(d)} for n,t,d in parse(raw)['attachments']]
         m['audit']=[dict(r) for r in c.execute('SELECT ts,actor,action,detail FROM audit WHERE message_id=? ORDER BY id',(mid,))]; return m
 @app.post('/api/messages/{mid}/seen')
@@ -290,6 +292,7 @@ def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
 workflow.install(sys.modules[__name__])
+ar.install(sys.modules[__name__])
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('command',choices=['init-admin']);parser.add_argument('name');a=parser.parse_args();init();s=getpass.getpass('Password (at least 12 characters): ')
     if s!=getpass.getpass('Confirm password: '):raise SystemExit('Passwords differ')

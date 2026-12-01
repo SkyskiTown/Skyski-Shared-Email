@@ -1,4 +1,4 @@
-# Skyski Shared Email v0.2.0
+# Skyski Shared Email v0.3.0
 
 Development preview; not a verified production release.
 
@@ -10,6 +10,7 @@ Validate live Gmail and Outlook integration and real Windows/Docker deployments.
 
 - v0.1.0: Dual mailbox and multi-user collaboration; Windows deployment.
 - v0.2.0: Draft review and AI-assisted email processing.
+- v0.3.0: Custom rules and draft autosave.
 
 ## Deployment
 

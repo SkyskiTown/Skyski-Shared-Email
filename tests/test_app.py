@@ -211,3 +211,99 @@ def test_old_schema_upgrade(tmp_path,monkeypatch):
     with a.db() as c:
         assert c.execute('SELECT name,password FROM users').fetchone()[:]==('old-user','old-hash')
         for t in ('drafts','draft_versions','ai_jobs','workflow_events'):assert c.execute(f'SELECT count(*) FROM {t}').fetchone()[0]==0
+
+# v0.3.0: rules, custom taxonomy and idempotent autosave
+
+def rule_payload(name,body,effects,**kw):
+    return dict(name=name,conditions=[dict(field='body',op='contains',value=body)],effects=effects,**kw)
+
+def test_rules_permissions_order_dedup_and_search(clients):
+    admin,alice,bob=clients;aid=alice.get('/api/me').json()['id'];bid=bob.get('/api/me').json()['id']
+    v=rule_payload('自动分配','v030-rule-marker',{'tag':'规则测试标签','assign_to':aid,'priority':'high'},order=1)
+    assert alice.post('/api/rules',json=v,headers=H).status_code==403
+    assert bob.get('/api/rules').status_code==403
+    r=admin.post('/api/rules',json=v,headers=H);assert r.status_code==200,r.text
+    v2=rule_payload('不可覆盖','v030-rule-marker',{'assign_to':bid,'priority':'low','tag':'第二标签'},order=2,stop=True)
+    r2=admin.post('/api/rules',json=v2,headers=H).json()
+    r3=admin.post('/api/rules',json=rule_payload('不应执行','v030-rule-marker',{'tag':'错误标签'},order=3),headers=H).json()
+    m=raw(mid='<v030-rule@sample.org>',body='V030-RULE-MARKER');mid=a.ingest('outlook','v030-rule-o',m);assert a.ingest('gmail','v030-rule-g',m)==mid
+    d=alice.get(f'/api/messages/{mid}').json();assert d['owner']==aid and d['rule_priority']=='high' and set(d['tags'])=={'规则测试标签','第二标签'}
+    assert len([e for e in d['audit'] if e['action']=='rule_apply'])==2
+    assert any(x['id']==mid for x in alice.get('/api/messages',params={'q':'规则测试标签'}).json())
+    assert admin.put('/api/rules/'+str(r2['id']),json={**v2,'revision':1,'enabled':False},headers=H).status_code==200
+    assert admin.put('/api/rules/'+str(r2['id']),json={**v2,'revision':1},headers=H).status_code==409
+    assert admin.post('/api/rules/'+str(r3['id'])+'/delete',json={'revision':1},headers=H).status_code==200
+    assert a.ingest('outlook','v030-rule-o',m)==mid
+    with a.db() as c:assert c.execute('SELECT count(*) FROM rule_runs WHERE message_id=?',(mid,)).fetchone()[0]==2
+
+def test_rules_archive_safe_and_validation(clients):
+    admin,alice,bob=clients
+    v=rule_payload('本地归档','v030-archive-marker',{'archive':True},order=1)
+    assert admin.post('/api/rules',json=v,headers=H).status_code==200
+    mid=a.ingest('gmail','v030-archive',raw(mid='<v030-archive@sample.org>',body='v030-archive-marker'))
+    assert alice.get(f'/api/messages/{mid}').json()['status']=='archived'
+    assert alice.get(f'/api/messages/{mid}').json()['sources'][0]['provider']=='gmail'
+    bad={**v,'conditions':[{'field':'category','op':'equals','value':'other'}]}
+    assert admin.post('/api/rules',json=bad,headers=H).status_code==400
+    assert admin.post('/api/rules',json={**v,'effects':{'assign_to':999999}},headers=H).status_code==400
+    assert admin.post('/api/rules',json={**v,'effects':{}},headers=H).status_code==400
+    assert admin.post('/api/rules',json={**v,'effects':{'archive':True,'assign_to':alice.get('/api/me').json()['id']}},headers=H).status_code==400
+
+def test_custom_ai_policy_and_post_rules(clients,monkeypatch):
+    import workflow as w
+    admin,alice,bob=clients;aid=alice.get('/api/me').json()['id']
+    assert alice.get('/api/ai-policy').status_code==403
+    old=admin.get('/api/ai-policy').json();custom={'key':'invoice','label':'发票','description':'发票及报销凭证'}
+    v={'revision':old['revision'],'categories':old['categories']+[custom]}
+    assert admin.put('/api/ai-policy',json={**v,'categories':[custom]},headers=H).status_code==400
+    assert admin.put('/api/ai-policy',json=v,headers=H).status_code==200
+    assert admin.put('/api/ai-policy',json=v,headers=H).status_code==409
+    rule=dict(name='发票分类',phase='ai',conditions=[dict(field='category',op='equals',value='invoice')],effects={'tag':'财务','assign_to':aid})
+    assert admin.post('/api/rules',json=rule,headers=H).status_code==200
+    monkeypatch.setenv('AI_MODE','auto');monkeypatch.setenv('AI_BASE_URL','http://127.0.0.1:11434/v1');monkeypatch.setenv('AI_MODEL','test')
+    def fake(m):
+        assert custom in m['_categories'];return {'category':'invoice','priority':'normal','summary':'发票','reply_needed':True,'draft':'待确认'}
+    monkeypatch.setattr(w,'generate',fake)
+    m=raw(mid='<v030-ai@sample.org>',body='v030 ai invoice');mid=a.ingest('gmail','v030-ai-g',m);assert a.ingest('outlook','v030-ai-o',m)==mid
+    assert w.run_one(a) and not w.run_one(a)
+    d=alice.get(f'/api/messages/{mid}').json();assert d['owner']==aid and '财务' in d['tags']
+    result=alice.get(f'/api/messages/{mid}/ai').json();assert result['category_label']=='发票' and result['policy_revision']==old['revision']+1
+    assert admin.put('/api/ai-policy',json={'revision':result['policy_revision'],'categories':old['categories']},headers=H).status_code==200
+    assert alice.get(f'/api/messages/{mid}/ai').json()['category_label']=='发票'
+    rows=alice.get(f'/api/drafts?message_id={mid}').json();assert len(rows)==1 and rows[0]['state']=='editing'
+    with a.db() as c:assert not c.execute('SELECT 1 FROM outgoing WHERE message_id=?',(mid,)).fetchone()
+    with pytest.raises(ValueError):w.validate_ai({'category':'invoice','priority':'normal','summary':'x','reply_needed':False,'draft':''},old['categories'])
+
+def test_autosave_idempotency_conflict_and_approval(clients):
+    admin,alice,bob=clients
+    v={'recipient':'x@example.org','subject':'Autosave v030','body':'First','client_key':'create-key-030-0001'}
+    r=alice.post('/api/drafts',json=v,headers=H);assert r.status_code==200;did=r.json()['id'];path=f'/api/drafts/{did}'
+    assert alice.post('/api/drafts',json=v,headers=H).json()['id']==did
+    assert alice.post('/api/drafts',json={**v,'body':'different'},headers=H).status_code==409
+    edit={**v,'body':'Second','revision':1,'client_key':'edit-key-030-0001'}
+    assert alice.put(path,json=edit,headers=H).json()['revision']==2
+    assert alice.put(path,json=edit,headers=H).json()['revision']==2
+    assert alice.put(path,json={**edit,'body':'different'},headers=H).status_code==409
+    assert alice.put(path,json={**edit,'client_key':'edit-key-030-0002'},headers=H).status_code==409
+    assert bob.put(path,json={**edit,'revision':2,'client_key':'edit-key-030-0003'},headers=H).status_code==409
+    assert alice.put(path,json={**edit,'revision':2,'client_key':'edit-key-030-0004'},headers=H).json()['revision']==2
+    assert alice.post(path+'/action',json={'action':'submit','revision':2},headers=H).status_code==200
+    assert alice.put(path,json={**edit,'revision':2,'client_key':'edit-key-030-0005'},headers=H).status_code==409
+    assert admin.post(path+'/action',json={'action':'approve','revision':2},headers=H).status_code==200
+    assert alice.put(path,json={**edit,'revision':2,'body':'Third','client_key':'edit-key-030-0006'},headers=H).json()['revision']==3
+    d=alice.get(path).json();assert d['state']=='editing' and d['reviewer'] is None and len(d['versions'])==3 and d['body']=='Third'
+    assert alice.post(path+'/send',json={'revision':3},headers=H).status_code==409
+
+def test_v020_rules_upgrade_preserves_data(clients):
+    admin,alice,bob=clients
+    d=alice.post('/api/drafts',json={'subject':'Upgrade preserved','body':'old draft'},headers=H).json()['id']
+    with a.db() as c:
+        before=dict(c.execute('SELECT * FROM drafts WHERE id=?',(d,)).fetchone())
+        # Simulate the v0.2 schema by removing only v0.3 additions in this temporary test DB.
+        for t in ('draft_edit_keys','draft_create_keys','rule_runs','message_tags','message_priority','ai_policy_used','ai_policy','mail_rules'):
+            c.execute('DROP TABLE '+t)
+    a.init();a.init()
+    with a.db() as c:
+        assert dict(c.execute('SELECT * FROM drafts WHERE id=?',(d,)).fetchone())==before
+        assert c.execute('SELECT count(*) FROM draft_versions WHERE draft_id=?',(d,)).fetchone()[0]==1
+        assert c.execute('SELECT count(*) FROM mail_rules').fetchone()[0]==0
