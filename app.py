@@ -318,7 +318,7 @@ def upload_progress(c,o,files=None):
     job=c.execute('SELECT checkpoint FROM outlook_upload_jobs WHERE oid=?',(o['id'],)).fetchone()
     if job:
         j=json.loads(FERNET.decrypt(job[0]));n=min(len(files),j['index']);pos=j['pos'] if n<len(files) else 0
-        return {'completed_files':n,'confirmed_bytes':pos,'uploaded_bytes':sum(f['size'] for f in files[:n])+pos,'total_bytes':total,'phase':j['phase'],'status':o['status']}
+        return {'completed_files':n,'confirmed_bytes':pos,'uploaded_bytes':sum(f['size'] for f in files[:n])+pos,'total_bytes':total,'phase':j['phase'],'status':o['status'],'transfer_id':j.get('transfer_id')}
     if o['status'] in ('accepted','accepted_followup'):return {'completed_files':len(files),'confirmed_bytes':0,'uploaded_bytes':total,'total_bytes':total,'phase':'accepted','status':o['status']}
     return {'completed_files':None,'confirmed_bytes':None,'uploaded_bytes':None,'total_bytes':total,'phase':'unmeasured','status':o['status']}
 @app.get('/api/outgoing/{oid}/upload-progress')
@@ -356,7 +356,7 @@ def resume(oid:int,v:Resume,u=Depends(user)):
         if addr.casefold()!=job['address'].casefold():raise HTTPException(409,'当前 Outlook 账户与原上传账户不一致')
         journal=ru.Journal(sys.modules[__name__],oid);raw,j=journal.load();cl.upload_journal=journal
         with db() as c:
-            c.execute('BEGIN IMMEDIATE');c.execute("UPDATE outgoing SET status='sending',error='' WHERE id=?",(oid,));audit(c,u,o['message_id'],'outlook_upload_resume','重新开始' if v.restart else '继续上传')
+            c.execute('BEGIN IMMEDIATE');j['transfer_id']=ru.uuid.uuid4().hex;c.execute('UPDATE outlook_upload_jobs SET checkpoint=? WHERE oid=?',(FERNET.encrypt(json.dumps(j).encode()),oid));c.execute("UPDATE outgoing SET status='sending',error='' WHERE id=?",(oid,));audit(c,u,o['message_id'],'outlook_upload_resume','重新开始' if v.restart else '继续上传')
         try:
             if v.restart and j['remote']:
                 from urllib.parse import quote

@@ -583,11 +583,13 @@ def test_resume_across_restart_and_final_timeout(clients,monkeypatch):
     for cli,act in [(alice,'submit'),(admin,'approve')]:assert cli.post(path+'/action',json={'action':act,'revision':2},headers=H).status_code==200
     sent=alice.post(path+'/send',json={'revision':2},headers=H).json();oid=sent['id'];assert sent['status']=='upload_paused' and not any(p.endswith('/send') for _,p in calls)
     row=next(o for o in alice.get('/api/outgoing').json() if o['id']==oid);assert row['upload_progress']['completed_files']==0 and row['upload_progress']['confirmed_bytes']==up.CHUNK and row['upload_progress']['uploaded_bytes']==up.CHUNK and 'private' not in str(row)
+    attempt=row['upload_progress']['transfer_id'];assert isinstance(attempt,str) and len(attempt)==32
     with a.db() as c:
         job=c.execute('SELECT * FROM outlook_upload_jobs WHERE oid=?',(oid,)).fetchone();assert b'private' not in job['checkpoint'];c.execute("UPDATE outgoing SET status='sending' WHERE id=?",(oid,))
     a.init(recover=True)
     resume=f'/api/outgoing/{oid}/resume';assert bob.post(resume,json={},headers=H).status_code==403
     mode[0]='final_timeout';r=alice.post(resume,json={},headers=H).json();assert r['status']=='unknown'
+    assert alice.get(f'/api/outgoing/{oid}/upload-progress').json()['transfer_id']!=attempt
     assert ranges==[0,up.CHUNK,up.CHUNK] and calls.count(('POST','/messages'))==1 and calls.count(('POST','/messages/resume-draft/send'))==1
     a.init(recover=True);assert alice.post(resume,json={},headers=H).status_code==409
     assert calls.count(('POST','/messages/resume-draft/send'))==1
@@ -688,7 +690,11 @@ def test_progress_endpoint_confirmed_totals_and_no_secret(clients):
         j=ru.initial();j.update(phase='upload',index=1,pos=5,url='SECRET');ru.create(c,a,oid,'example@example.org',b'raw');c.execute('UPDATE outlook_upload_jobs SET checkpoint=?,phase=? WHERE oid=?',(a.FERNET.encrypt(json.dumps(j).encode()),'upload',oid))
         c.execute('UPDATE drafts SET outgoing_id=? WHERE id=?',(oid,did))
     url=f'/api/outgoing/{oid}/upload-progress';assert TestClient(a.app).get(url).status_code==401
-    r=alice.get(url).json();assert r['total_bytes']==30 and r['uploaded_bytes']==15 and r['confirmed_bytes']==5 and 'SECRET' not in str(r)
+    r=alice.get(url).json();assert r['total_bytes']==30 and r['uploaded_bytes']==15 and r['confirmed_bytes']==5 and 'SECRET' not in str(r) and r['transfer_id']==j['transfer_id']
     assert alice.get(f'/api/drafts/{did}/upload-progress').json()==r
+    # Legacy checkpoint without attempt metadata remains readable.
+    j.pop('transfer_id');
+    with a.db() as c:c.execute('UPDATE outlook_upload_jobs SET checkpoint=? WHERE oid=?',(a.FERNET.encrypt(json.dumps(j).encode()),oid))
+    assert alice.get(url).json()['transfer_id'] is None
     with a.db() as c:c.execute('DELETE FROM outlook_upload_jobs WHERE oid=?',(oid,));c.execute("UPDATE outgoing SET status='accepted' WHERE id=?",(oid,))
     assert alice.get(url).json()['uploaded_bytes']==30

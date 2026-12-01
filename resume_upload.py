@@ -1,5 +1,5 @@
 """Durable Outlook pre-send checkpoint journal. No retry after final send begins."""
-import base64, json, hashlib, re, time
+import base64, json, hashlib, re, time, uuid
 from email import policy
 from email.parser import BytesParser
 from email.message import EmailMessage
@@ -16,7 +16,7 @@ def schema(c,recover=False):
     if recover:
         c.execute("UPDATE outgoing SET status='upload_paused',error='上传中断，可继续上传' WHERE status='sending' AND id IN (SELECT oid FROM outlook_upload_jobs WHERE phase IN ('new','upload'))")
 
-def initial():return {'phase':'new','remote':None,'index':0,'pos':0,'url':None,'expires':None,'pending':None}
+def initial():return {'transfer_id':uuid.uuid4().hex,'phase':'new','remote':None,'index':0,'pos':0,'url':None,'expires':None,'pending':None}
 
 def create(c,a,oid,addr,raw):
     j=initial();c.execute('INSERT INTO outlook_upload_jobs VALUES(?,?,?,?,?,?)',(oid,addr,a.FERNET.encrypt(raw),a.FERNET.encrypt(json.dumps(j).encode()),j['phase'],time.time()))

@@ -4,7 +4,7 @@ let me=null,mode='open',selected=null,accounts={},busy=false,activeEditor=null;
 const states={open:'待处理 / 收件箱',mine:'我的任务',done:'已处理',archived:'已归档（本地）',trash:'垃圾箱（本地）',all:'全部邮件',drafts:'草稿箱',review:'待审核',out:'发件记录',audit:'操作记录',users:'用户管理',policy:'AI 分类规则',rules:'邮件自动处理规则'};
 const actNames={browser_upload_start:'开始浏览器分片上传',browser_upload_cancel:'取消浏览器上传',preview_cache_clear:'清理预览缓存',attachment_preview:'预览收件附件',draft_attachment_preview:'预览草稿附件',outgoing_attachment_preview:'预览发件附件',outlook_remote_draft:'创建 Outlook 远端草稿',outlook_upload_resume:'继续 Outlook 附件上传',send_upload_paused:'附件上传暂停',draft_attachment_forward:'继承原邮件附件',draft_attachment_add:'添加发件附件',draft_attachment_remove:'移除发件附件',draft_attachment_download:'下载草稿附件',outgoing_attachment_download:'下载发件附件',ai_policy_edit:'修改 AI 分类规则',rule_create:'创建规则',rule_edit:'修改规则',rule_delete:'删除规则',rule_apply:'自动执行规则',draft_create:'创建草稿',draft_edit:'保存修改',draft_submit:'提交审核',draft_approve:'审核通过',draft_reject:'审核退回',draft_withdraw:'撤回审核',draft_adopt:'接管草稿',draft_dispatch:'提交发件',draft_discard:'废弃草稿',ai_request:'请求AI分析',ai_start:'AI开始分析',ai_classify:'AI分类',ai_error:'AI分析失败',receive:'接收',merge:'去重合并',view:'查看',claim:'领取',assign:'分配',note:'内部留言',done:'完成',archive:'本地归档',trash:'移至本地垃圾箱',restore:'恢复',release:'释放',send_start:'开始发送',send_accepted:'邮箱接受发件请求',send_unknown:'发件结果待核实',send_resolve:'主管核实发件',attachment_download:'下载附件',login:'登录',logout:'退出',user_create:'创建用户',account_authorize:'邮箱授权'};
 const pn=p=>p==='gmail'?'Gmail':'Outlook';const dt=t=>t?new Date(t*1000).toLocaleString():'未知时间';const manager=()=>me.role!=='agent';
-async function api(path,method='GET',body){let r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json','X-Inbox-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok){let j=await r.json().catch(()=>({}));let e=Error(typeof j.detail==='string'?j.detail:'请求失败 '+r.status);e.status=r.status;throw e}return r.json()}
+async function api(path,method='GET',body,signal){let r=await fetch('/api'+path,{method,signal,headers:{'Content-Type':'application/json','X-Inbox-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok){let j=await r.json().catch(()=>({}));let e=Error(typeof j.detail==='string'?j.detail:'请求失败 '+r.status);e.status=r.status;throw e}return r.json()}
 function notice(s){$('notice').textContent=s;setTimeout(()=>{if($('notice').textContent===s)$('notice').textContent=''},6500)}
 function button(t,f,cls=''){let b=E('button',t,cls);b.type='button';b.onclick=async()=>{try{await f()}catch(e){notice(e.message)}};return b}
 function field(root,label,value='',tag='input'){let l=E('label',label),el=E(tag);el.value=value;l.append(el);root.append(l);return el}
@@ -34,37 +34,71 @@ async function showPreview(name,url){
   async function load(n){if(loading)return;loading=true;body.replaceChildren(E('p','正在生成预览…'));nav.replaceChildren();try{const r=await fetch(url+'?preview_page='+n);const j=await r.json();if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:'无法预览');page=n;if(j.kind==='image'){let img=E('img');img.src='data:image/png;base64,'+j.image;img.alt=name+' 第 '+page+' 页';body.replaceChildren(img);if(j.office_layout)body.prepend(E('p','LibreOffice 版式预览，字体及分页可能与 Microsoft Office 有差异，审核时请核对原文件。','muted'))}else{body.replaceChildren(E('pre',j.text));if(j.simplified)body.prepend(E('p','Office 简化文本预览，不保留原版式、图片和公式计算结果；请下载原文件核对。','muted'));if(j.truncated)body.append(E('p','仅显示前 256 KiB，请下载完整文件。','muted'))}if(j.cached)body.append(E('p','已使用服务器预览缓存','muted'));if(j.pages>1){let prev=button('上一页',()=>load(page-1)),next=button('下一页',()=>load(page+1));prev.disabled=page<=1;next.disabled=page>=j.pages;nav.append(prev,E('span','第 '+page+' / '+j.pages+' 页'+(j.total_pages>j.pages?'（仅预览前 100 页）':'')),next)}}catch(e){body.replaceChildren(E('p',e.message),E('p','仍可下载原文件。','muted'))}finally{loading=false}}
   await load(1);
 }
+// Confirmed-byte throughput, not socket throughput. Never count historical resumed bytes.
+const uploadClock=()=>performance.now();
+class UploadRate {
+  constructor(){this.reset()}
+  reset(){this.points=[];this.lastAdvance=null;this.key=null;this.total=null}
+  sample(bytes,total,active,key='',now=uploadClock()){
+    if(!active||!Number.isFinite(bytes)||!Number.isFinite(total)||bytes<0||total<=0||bytes>=total){this.reset();return null}
+    let last=this.points.at(-1);
+    if(this.key!==key||this.total!==total||!last||bytes<last.bytes||now<last.time){this.reset();this.key=key;this.total=total;this.points=[{bytes,time:now}];return {state:'estimating'}}
+    if(bytes>last.bytes){this.points.push({bytes,time:now});this.lastAdvance=now}
+    while(this.points.length>2&&this.points[1].time<=now-8000)this.points.shift();
+    if(this.points.length>128)this.points.splice(1,this.points.length-128);
+    if(now-(this.lastAdvance??this.points[0].time)>=5000)return {state:'stalled'};
+    let first=this.points[0],elapsed=(now-first.time)/1000,delta=bytes-first.bytes;
+    if(delta<=0||elapsed<0.2)return {state:'estimating'};
+    let speed=delta/elapsed,eta=Math.ceil((total-bytes)/speed);
+    return {state:'measured',speed,eta};
+  }
+}
+function durationLabel(seconds){if(!Number.isFinite(seconds)||seconds<0)return '—';let n=Math.ceil(seconds);if(n<60)return n+' 秒';if(n<3600)return Math.floor(n/60)+' 分 '+n%60+' 秒';if(n<86400)return Math.floor(n/3600)+' 小时 '+Math.floor(n%3600/60)+' 分';return '超过 24 小时'}
+function rateLabel(rate){if(!rate)return '实时速度：— · 预计剩余：—';if(rate.state==='stalled')return '实时速度：— · 预计剩余：—（暂未收到新分片确认）';if(rate.state!=='measured')return '实时速度：计算中… · 预计剩余：计算中…';return '实时速度：'+(rate.speed<1?'<1 B':fileSize(rate.speed>=1024?rate.speed:Math.round(rate.speed)))+'/s · 预计剩余：约 '+durationLabel(rate.eta)}
 // Only server-confirmed byte offsets count toward progress. Retries repeat identical requests.
-async function retryUpload(fn){let last;for(let i=0;i<3;i++){try{return await fn()}catch(e){last=e;if(e.status&&e.status<500&&e.status!==429)throw e;if(i<2)await new Promise(r=>setTimeout(r,500*(i+1)))}}throw last}
+async function retryUpload(fn,onRetry=()=>{}){let last;for(let i=0;i<3;i++){try{return await fn()}catch(e){last=e;if(e.status&&e.status<500&&e.status!==429)throw e;if(i<2){onRetry();await new Promise(r=>setTimeout(r,500*(i+1)))}}}throw last}
 async function uploadFile(did,revision,file,onProgress=()=>{},resume=null){
   if(!crypto.subtle)throw Error('附件续传需要 HTTPS 或 localhost 安全访问地址');
-  onProgress({name:file.name,received:0,size:file.size,phase:'hash'});
-  let sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
-  let base='/drafts/'+did+'/uploads';
-  if(resume&&(resume.sha256!==sha256||resume.size!==file.size||resume.name!==file.name.normalize('NFC')))throw Error('请选择原始文件：文件名、大小及 SHA-256 必须一致');
-  let job=resume?await api(base+'/'+resume.id):await retryUpload(()=>api(base,'POST',{revision,name:file.name,size:file.size,sha256}));
-  let path=base+'/'+job.id;
-  while(job.received<file.size){
-    onProgress({...job,phase:'upload'});let offset=job.received,end=Math.min(offset+job.chunk_size,file.size);
-    let part=file.slice(offset,end);
-    let next=await retryUpload(async()=>{let r=await fetch('/api'+path+'/chunk?offset='+offset,{method:'PUT',headers:{'Content-Type':'application/octet-stream','X-Inbox-Request':'1'},body:part});let j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(typeof j.detail==='string'?j.detail:'分片上传失败 '+r.status),{status:r.status});return j});
-    if(next.received<end||next.received>file.size)throw Error('服务器上传位置异常，请重新打开草稿');job=next;
-  }
-  onProgress({...job,phase:'verify'});
-  let result=await retryUpload(()=>api(path+'/finish','POST',{revision}));onProgress({...job,phase:'done'});return result;
+  let rate=new UploadRate(),job={name:file.name,received:0,size:file.size},phase='hash',timer=null;
+  function report(){onProgress({...job,phase,rate:rate.sample(job.received,job.size,phase==='upload',job.id||'')})}
+  report();
+  try{
+    let sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+    let base='/drafts/'+did+'/uploads';
+    if(resume&&(resume.sha256!==sha256||resume.size!==file.size||resume.name!==file.name.normalize('NFC')))throw Error('请选择原始文件：文件名、大小及 SHA-256 必须一致');
+    job=resume?await api(base+'/'+resume.id):await retryUpload(()=>api(base,'POST',{revision,name:file.name,size:file.size,sha256}));
+    let path=base+'/'+job.id;
+    phase='upload';report();timer=setInterval(report,1000);
+    while(job.received<file.size){
+      let offset=job.received,end=Math.min(offset+job.chunk_size,file.size),part=file.slice(offset,end);
+      let next=await retryUpload(async()=>{let r=await fetch('/api'+path+'/chunk?offset='+offset,{method:'PUT',headers:{'Content-Type':'application/octet-stream','X-Inbox-Request':'1'},body:part});let j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(typeof j.detail==='string'?j.detail:'分片上传失败 '+r.status),{status:r.status});return j},()=>{phase='retry';report()});
+      if(next.received<end||next.received>file.size)throw Error('服务器上传位置异常，请重新打开草稿');job=next;phase='upload';report();
+    }
+    clearInterval(timer);timer=null;phase='verify';report();
+    let result=await retryUpload(()=>api(path+'/finish','POST',{revision}));phase='done';report();return result;
+  }catch(e){phase='paused';report();throw e}finally{if(timer!==null)clearInterval(timer)}
 }
-function progressView(root,label,received,total,phase){
+function progressView(root,label,received,total,phase,rate=null){
   let msg=E('p',label,'muted'),bar=E('progress');bar.max=100;bar.setAttribute('aria-label',label);root.replaceChildren(msg,bar);
   if(received!=null&&total!=null){let pct=total===0?100:Math.min(100,Math.floor(received/total*100));bar.value=pct;msg.textContent=label+' · '+fileSize(received)+' / '+fileSize(total)+' ('+pct+'%)';}
   if(phase)root.append(E('p',phase,'muted'));
+  if(rate||received!=null&&total!=null&&received<total)root.append(E('p',rateLabel(rate),'muted upload-rate'));
 }
-function renderOutgoingProgress(root,v){
+function renderOutgoingProgress(root,v,meter=null){
   let text=({preparing:'正在建立发件任务',new:'准备 Outlook 草稿',create:'创建 Outlook 草稿',upload:'上传 Outlook 附件（服务端已确认）',final:'附件上传完成，正在提交发件',cleanup:'清理旧远端草稿',accepted:'邮箱已接受发件请求',unmeasured:'正在提交邮件（接口不提供字节进度）'})[v.phase]||'发件进度';
   if(v.status==='upload_paused')text='上传暂停，可继续或重新上传';if(v.status==='unknown')text='发件结果待核实，禁止自动重发';if(v.status==='failed_confirmed')text='已确认未发送';
-  progressView(root,text,v.uploaded_bytes,v.total_bytes,v.phase==='final'?'100% 仅表示附件上传完成，不代表邮件已送达。':'');
+  let rate=meter?.sample(v.uploaded_bytes,v.total_bytes,v.phase==='upload'&&v.status==='sending',v.transfer_id||'')??null;
+  progressView(root,text,v.uploaded_bytes,v.total_bytes,v.phase==='final'?'100% 仅表示附件上传完成，不代表邮件已送达。':'',rate);
 }
 function watchProgress(path,root,stopWhenDone=false){
-  let stopped=false,timer=null;async function poll(){if(stopped||!root.isConnected)return;try{let v=await api(path);if(stopped||!root.isConnected)return;renderOutgoingProgress(root,v);if(stopWhenDone&&!['sending','preparing'].includes(v.status))return}catch(e){if(stopped||!root.isConnected)return;root.replaceChildren(E('p','进度暂时无法获取，正在重新连接…','muted'))}if(!stopped)timer=setTimeout(poll,1000)}poll();return ()=>{stopped=true;clearTimeout(timer)};
+  let stopped=false,timer=null,pending=false,last=null,lastAt=0,controller=null;const meter=new UploadRate();
+  function stop(){stopped=true;if(timer!==null)clearInterval(timer);controller?.abort()}
+  async function poll(){if(stopped||!root.isConnected){stop();return}if(pending){if(last&&uploadClock()-lastAt>=5000){meter.reset();progressView(root,'进度暂时无法获取，正在等待服务器…',last.uploaded_bytes,last.total_bytes,'速度及剩余时间暂不可用');}return}pending=true;controller=new AbortController();let timeout=setTimeout(()=>controller?.abort(),8000);
+    try{let v=await api(path,'GET',undefined,controller.signal);if(stopped||!root.isConnected){stop();return}last=v;lastAt=uploadClock();renderOutgoingProgress(root,v,meter);if(stopWhenDone&&!['sending','preparing'].includes(v.status))stop()}
+    catch(e){if(stopped||!root.isConnected){stop();return}meter.reset();progressView(root,'进度暂时无法获取，正在重新连接…',last?.uploaded_bytes,last?.total_bytes,'速度及剩余时间暂不可用')}
+    finally{clearTimeout(timeout);pending=false;controller=null}
+  }
+  progressView(root,'正在获取发件进度…',null,null,'');timer=setInterval(poll,1000);poll();return stop;
 }
 function renderDraftEditor(x){
   let d=$('detail');d.replaceChildren(E('h2',x.id?'编辑草稿 #'+x.id:'新建草稿'));
@@ -94,7 +128,7 @@ function renderDraftEditor(x){
   function providerChange(){if(attachments.reduce((n,f)=>n+f.size,0)>attachmentLimit(p.value)){p.value=JSON.parse(saved).provider;notice('附件超过所选邮箱限制，请先移除部分附件');return}schedule()}
   for(let f of fields){f.addEventListener('input',f===p?providerChange:schedule);f.addEventListener('change',f===p?providerChange:schedule)}
   function redraw(){attachmentList(attachmentArea,attachments,f=>'/api/drafts/'+x.id+'/versions/'+x.revision+'/attachments/'+f.id,async f=>{if(!confirm('移除附件 '+f.name+'？历史版本仍保留。'))return;await mutate(async()=>{let r=await api('/drafts/'+x.id+'/attachments/'+f.id+'/remove','POST',{revision:x.revision});updateAttachments(r)})})}
-  function reportUpload(v){progressView(uploadProgress,v.name,v.received,v.size,({hash:'正在计算文件 SHA-256',upload:'正在上传分片',verify:'服务器正在校验并保存附件',done:'上传完成'})[v.phase]);}
+  function reportUpload(v){progressView(uploadProgress,v.name,v.received,v.size,({hash:'正在计算文件 SHA-256',upload:'正在上传分片',verify:'服务器正在校验并保存附件',done:'上传完成',retry:'连接异常，正在重试相同分片',paused:'上传暂停或校验失败，请核实后继续'})[v.phase],v.rate);}
   async function refreshUploads(){if(!x.id||closed)return;let rows=await api('/drafts/'+x.id+'/uploads');if(closed)return;pendingArea.replaceChildren();if(!rows.length)return;pendingArea.append(E('h3','未完成附件上传'),E('p','上传记录保留 24 小时；刷新或重新登录后，请重新选择原始文件继续。','muted'));
     for(let job of rows){let section=E('div','','ruleblock');pendingArea.append(section);let prog=E('div');section.append(prog);progressView(prog,job.name,job.received,job.size,'等待继续上传');let choose=E('input');choose.type='file';choose.setAttribute('aria-label','选择原始文件 '+job.name);section.append(choose);choose.addEventListener('change',async()=>{let f=choose.files?.[0];if(!f)return;try{await mutate(async()=>updateAttachments(await uploadFile(x.id,x.revision,f,reportUpload,job)))}catch(e){notice(e.message)}finally{await refreshUploads().catch(()=>{})}});if(job.received===job.size)section.append(button('校验并保存',async()=>{await mutate(async()=>updateAttachments(await retryUpload(()=>api('/drafts/'+x.id+'/uploads/'+job.id+'/finish','POST',{revision:x.revision}))));await refreshUploads()}));section.append(button('取消上传',async()=>{await mutate(()=>api('/drafts/'+x.id+'/uploads/'+job.id+'/cancel','POST',{}));await refreshUploads()}));}
   }
