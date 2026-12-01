@@ -307,3 +307,99 @@ def test_v020_rules_upgrade_preserves_data(clients):
         assert dict(c.execute('SELECT * FROM drafts WHERE id=?',(d,)).fetchone())==before
         assert c.execute('SELECT count(*) FROM draft_versions WHERE draft_id=?',(d,)).fetchone()[0]==1
         assert c.execute('SELECT count(*) FROM mail_rules').fetchone()[0]==0
+
+
+def test_outgoing_attachment_review_history_and_send(clients,monkeypatch):
+    admin,alice,bob=clients;calls=[];monkeypatch.setenv('REQUIRE_REVIEW','true')
+    class Fake:
+        def __init__(self,p):self.p=p
+        def send(self,raw):calls.append((self.p,raw))
+    monkeypatch.setattr(a,'client',lambda p:(Fake(p),p+'@example.org'))
+    content={'recipient':'dest@example.org','subject':'带附件','body':'正文','reply':False}
+    did=alice.post('/api/drafts',json=content,headers=H).json()['id'];path=f'/api/drafts/{did}'
+    def upload(cli,rev,name,data):return cli.post(path+'/attachments',params={'revision':rev,'name':name},content=data,headers=H)
+    assert upload(bob,1,'other.txt',b'bad').status_code==403
+    assert upload(alice,1,'../bad.txt',b'bad').status_code==400
+    r=upload(alice,1,'资料.pdf',b'PDF content');assert r.status_code==200,r.text
+    file=r.json()['attachments'][0];fid=file['id'];assert r.json()['revision']==2
+    assert upload(alice,1,'stale.txt',b'x').status_code==409
+    assert alice.put(path,json={**content,'body':'修改','revision':2},headers=H).json()['revision']==3
+    assert alice.get(path).json()['attachments']==[file]
+    assert alice.post(path+'/action',json={'action':'submit','revision':3},headers=H).status_code==200
+    assert upload(alice,3,'blocked.txt',b'bad').status_code==403
+    assert admin.get(path+f'/versions/3/attachments/{fid}').content==b'PDF content'
+    assert admin.post(path+'/action',json={'action':'approve','revision':3},headers=H).status_code==200
+    r=upload(alice,3,'second.bin',b'\x00\xff');assert r.status_code==200
+    fid2=r.json()['attachments'][1]['id'];assert r.json()['revision']==4
+    assert alice.get(path).json()['state']=='editing'
+    assert alice.post(path+'/send',json={'revision':3},headers=H).status_code==409
+    assert alice.post(path+'/send',json={'revision':4},headers=H).status_code==409
+    r=alice.post(path+f'/attachments/{fid}/remove',json={'revision':4},headers=H);assert r.json()['revision']==5
+    assert alice.get(path+f'/versions/5/attachments/{fid}').status_code==404
+    assert alice.get(path+f'/versions/2/attachments/{fid}').content==b'PDF content'
+    assert alice.post(path+'/action',json={'action':'submit','revision':5},headers=H).status_code==200
+    assert admin.post(path+'/action',json={'action':'approve','revision':5},headers=H).status_code==200
+    r=alice.post(path+'/send',json={'revision':5},headers=H);assert r.status_code==200,r.text;oid=r.json()['id']
+    assert alice.post(path+'/send',json={'revision':5},headers=H).json()['id']==oid
+    assert len(calls)==1 and calls[0][0]=='gmail'
+    assert parse(calls[0][1])['attachments']==[('second.bin','application/octet-stream',b'\x00\xff')]
+    assert alice.get(f'/api/outgoing/{oid}/attachments/{fid2}').content==b'\x00\xff'
+    assert alice.get(f'/api/outgoing/{oid}/attachments/{fid}').status_code==404
+    assert TestClient(a.app).get(path+f'/versions/2/attachments/{fid}').status_code==401
+    events=alice.get(path).json()['events'];assert any(e['actor']=='alice' and e['action']=='draft_attachment_remove' for e in events)
+
+
+def test_outlook_attachment_limits_and_integrity(clients,monkeypatch):
+    admin,alice,_=clients;calls=[]
+    class Fake:
+        def send(self,raw):calls.append(raw)
+    monkeypatch.setattr(a,'client',lambda p:(Fake(),p+'@example.org'))
+    content={'provider':'gmail','recipient':'dest@example.org','subject':'file only','body':'','reply':False}
+    did=alice.post('/api/drafts',json=content,headers=H).json()['id'];path=f'/api/drafts/{did}'
+    data=b'x'*(2*1024*1024+1)
+    r=alice.post(path+'/attachments',params={'revision':1,'name':'big.bin'},content=data,headers=H);assert r.status_code==200
+    f=r.json()['attachments'][0]
+    assert alice.put(path,json={**content,'provider':'outlook','revision':2},headers=H).status_code==413
+    assert alice.post(path+f'/attachments/{f["id"]}/remove',json={'revision':2},headers=H).status_code==200
+    assert alice.put(path,json={**content,'provider':'outlook','revision':3},headers=H).json()['revision']==4
+    assert alice.post(path+'/attachments',params={'revision':4,'name':'big.bin'},content=data,headers=H).status_code==413
+    r=alice.post(path+'/attachments',params={'revision':4,'name':'中文 文件.txt'},content=b'hello',headers=H);assert r.status_code==200
+    f=r.json()['attachments'][0];assert alice.post(path+'/action',json={'action':'submit','revision':5},headers=H).status_code==200
+    assert admin.post(path+'/action',json={'action':'approve','revision':5},headers=H).status_code==200
+    with a.db() as c:c.execute('UPDATE draft_files SET data=? WHERE id=?',(b'corrupt',f['id']))
+    assert alice.post(path+'/send',json={'revision':5},headers=H).status_code==409 and not calls
+    with a.db() as c:c.execute('UPDATE draft_files SET data=? WHERE id=?',(b'hello',f['id']))
+    assert alice.post(path+'/send',json={'revision':5},headers=H).json()['status']=='accepted'
+    assert parse(calls[0])['attachments']==[('中文 文件.txt','text/plain',b'hello')]
+    assert b'From: outlook@example.org' in calls[0]
+
+
+def test_attachment_provider_wire_format(monkeypatch):
+    from mailcore import Client
+    import base64
+    raw_bytes,_=compose('a@example.org','b@example.org','test','body',attachments=[('中文.pdf','application/pdf',b'PDF'),('x.bin','application/octet-stream',b'\x00\xff')])
+    calls=[]
+    class Result:
+        def json(self):return {'id':'sent'}
+    def call(self,method,path,**kwargs):calls.append((self.p,method,path,kwargs));return Result()
+    monkeypatch.setattr(Client,'call',call)
+    for provider in ('gmail','outlook'):Client(provider,{},lambda _:None).send(raw_bytes)
+    assert calls[0][2]=='/messages/send' and base64.urlsafe_b64decode(calls[0][3]['json']['raw'])==raw_bytes
+    assert calls[1][2]=='/sendMail' and base64.b64decode(calls[1][3]['data'])==raw_bytes
+    assert calls[1][3]['headers']['Content-Type']=='text/plain'
+    assert [x[0] for x in parse(raw_bytes)['attachments']]==['中文.pdf','x.bin']
+
+
+def test_attachment_schema_upgrade(clients):
+    _,alice,_=clients
+    did=alice.post('/api/drafts',json={'subject':'legacy draft'},headers=H).json()['id']
+    # Model a legacy database by dropping only newly introduced tables in a separate copy.
+    import sqlite3
+    import outgoing_files as of
+    with a.db() as source, sqlite3.connect(':memory:') as copy:
+        copy.row_factory=sqlite3.Row;source.backup(copy)
+        for t in ('outgoing_files','draft_version_files','draft_files'):copy.execute('DROP TABLE '+t)
+        of.schema(copy)
+        assert copy.execute('SELECT subject FROM drafts WHERE id=?',(did,)).fetchone()[0]=='legacy draft'
+        assert of.metadata(copy,did,1)==[]
+        assert copy.execute('PRAGMA foreign_key_check').fetchall()==[]

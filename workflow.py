@@ -1,6 +1,7 @@
 """Draft review and opt-in AI assistance. No model has access to send or other tools."""
 import json, os, time, re, secrets, threading, hashlib
 import automation_rules as ar
+import outgoing_files as of
 from urllib.parse import urlsplit
 from email.utils import getaddresses
 import requests
@@ -16,6 +17,7 @@ CREATE TABLE IF NOT EXISTS ai_jobs(message_id INTEGER PRIMARY KEY REFERENCES mes
 CREATE TABLE IF NOT EXISTS workflow_events(id INTEGER PRIMARY KEY, draft_id INTEGER REFERENCES drafts(id), actor TEXT, action TEXT, detail TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS drafts_message ON drafts(message_id,state);
 ''')
+    of.schema(c)
     if recover: c.execute("UPDATE ai_jobs SET state='error',error='上次运行中断，请人工重试',updated=? WHERE state='running'",(time.time(),))
 
 def require_review(): return os.getenv('REQUIRE_REVIEW','true').lower()!='false'
@@ -54,6 +56,7 @@ def record(c,a,u,d,action,detail=''):
 
 def snapshot(c,d,actor):
     c.execute('INSERT INTO draft_versions VALUES(?,?,?,?,?,?,?,?,?)',(d['id'],d['revision'],actor,time.time(),d['provider'],d['recipient'],d['subject'],d['body'],d['reply']))
+    of.inherit(c,d)
 
 def insert(c,a,u,v,origin='human'):
     did=c.execute('INSERT INTO drafts(message_id,owner,origin,provider,recipient,subject,body,reply,updated) VALUES(?,?,?,?,?,?,?,?,?)',(v.message_id,u['id'] if u else None,origin,v.provider,v.recipient,v.subject,v.body,int(v.reply),time.time())).lastrowid
@@ -160,7 +163,9 @@ def install(a):
     @app.get('/api/drafts/{did}')
     def detail(did:int,u=Depends(a.user)):
         with a.db() as c:
-            d=dict(getdraft(c,did));d['versions']=[dict(r) for r in c.execute('SELECT * FROM draft_versions WHERE draft_id=? ORDER BY revision DESC',(did,))];d['events']=[dict(r) for r in c.execute('SELECT * FROM workflow_events WHERE draft_id=? ORDER BY id',(did,))];d['send_status']=c.execute('SELECT status FROM outgoing WHERE id=?',(d['outgoing_id'],)).fetchone()[0] if d['outgoing_id'] else None;return d
+            d=dict(getdraft(c,did));d['versions']=[dict(r) for r in c.execute('SELECT * FROM draft_versions WHERE draft_id=? ORDER BY revision DESC',(did,))];d['attachments']=of.metadata(c,did,d['revision']);
+            for version in d['versions']:version['attachments']=of.metadata(c,did,version['revision'])
+            d['events']=[dict(r) for r in c.execute('SELECT * FROM workflow_events WHERE draft_id=? ORDER BY id',(did,))];d['send_status']=c.execute('SELECT status FROM outgoing WHERE id=?',(d['outgoing_id'],)).fetchone()[0] if d['outgoing_id'] else None;return d
     @app.post('/api/drafts')
     def create(v:Create,u=Depends(a.user)):
         validate_content(v)
@@ -190,6 +195,7 @@ def install(a):
             if d['owner']!=u['id'] or d['state'] not in ('editing','rejected','approved'):raise HTTPException(409,'草稿不可编辑，请先领取或撤回审核')
             if d['message_id']!=v.message_id:raise HTTPException(400,'不可更改关联邮件')
             owns_message(c,a,u,d['message_id'])
+            of.check_limits(v.provider,of.metadata(c,did,d['revision']))
             if any(d[k]!=getattr(v,k) for k in ('provider','recipient','subject','body','reply')):
                 c.execute("UPDATE drafts SET provider=?,recipient=?,subject=?,body=?,reply=?,revision=revision+1,state='editing',reviewer=NULL,review_note='',updated=? WHERE id=?",(v.provider,v.recipient,v.subject,v.body,int(v.reply),time.time(),did));d=getdraft(c,did);snapshot(c,d,u['name']);record(c,a,u,d,'draft_edit',f'版本 {d["revision"]}')
             if v.client_key:c.execute('INSERT INTO draft_edit_keys VALUES(?,?,?,?,?)',(u['id'],did,v.client_key,d['revision'],fp))
@@ -203,7 +209,8 @@ def install(a):
                 owns_message(c,a,u,d['message_id']);c.execute("UPDATE drafts SET owner=?,state='editing',reviewer=NULL,review_note='',revision=revision+1,updated=? WHERE id=?",(u['id'],time.time(),did));d=getdraft(c,did);snapshot(c,d,u['name'])
             elif act=='submit' and owner and state in ('editing','rejected'):
                 owns_message(c,a,u,d['message_id'])
-                if not valid_mail(d['provider'],d['recipient'],d['subject']) or not d['body'].strip():raise HTTPException(400,'请填写有效收件人及正文')
+                of.check_limits(d['provider'],of.metadata(c,did,d['revision']))
+                if not valid_mail(d['provider'],d['recipient'],d['subject']) or not (d['body'].strip() or of.metadata(c,did,d['revision'])):raise HTTPException(400,'请填写有效收件人及正文')
                 c.execute("UPDATE drafts SET state='pending',reviewer=NULL,review_note='',updated=? WHERE id=?",(time.time(),did))
             elif act=='withdraw' and owner and state in ('pending','approved'):
                 c.execute("UPDATE drafts SET state='editing',reviewer=NULL,review_note='',revision=revision+1,updated=? WHERE id=?",(time.time(),did));d=getdraft(c,did);snapshot(c,d,u['name'])

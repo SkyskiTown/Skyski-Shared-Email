@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
 import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
-import workflow, automation_rules as ar, sys
+import workflow, automation_rules as ar, outgoing_files as of, sys
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
@@ -262,9 +262,11 @@ def send(v:Send,u=Depends(user)):
             if m:
                 if m['status']!='open' or m['owner']!=u['id']:raise HTTPException(409,'请先领取待处理邮件')
                 if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','accepted')",(v.message_id,)).fetchone():raise HTTPException(409,'已经发件或结果未确认；请核对后由主管重新开启')
-            try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None)
+            try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None,of.for_send(c,draft))
             except ValueError:raise HTTPException(400,'邮件格式无效')
-            oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid)
+            # Limit the actual encoded request before committing a send reservation.
+            if (p=='outlook' and 4*((len(raw)+2)//3)>4_000_000) or (p=='gmail' and len(raw)>35_000_000):raise HTTPException(413,'编码后的邮件超过当前发送方式的大小限制')
+            oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid);of.link_sent(c,draft,oid)
         try:
             cl.send(raw); state='accepted'; error=''
         except Exception as e:
@@ -275,7 +277,10 @@ def send(v:Send,u=Depends(user)):
         return {'id':oid,'status':state,'error':error}
 @app.get('/api/outgoing')
 def outgoing(u=Depends(user)):
-    with db() as c:return [dict(r) for r in c.execute('SELECT o.*,u.name actor FROM outgoing o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 300')]
+    with db() as c:
+        rows=[dict(r) for r in c.execute('SELECT o.*,u.name actor FROM outgoing o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 300')]
+        for r in rows:r['attachments']=of.sent_metadata(c,r['id'])
+        return rows
 class Resolve(BaseModel): result:str
 @app.post('/api/outgoing/{oid}/resolve')
 def resolve(oid:int,v:Resolve,u=Depends(user)):
@@ -292,6 +297,7 @@ def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
 workflow.install(sys.modules[__name__])
+of.install(sys.modules[__name__],workflow)
 ar.install(sys.modules[__name__])
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('command',choices=['init-admin']);parser.add_argument('name');a=parser.parse_args();init();s=getpass.getpass('Password (at least 12 characters): ')

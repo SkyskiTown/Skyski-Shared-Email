@@ -1,20 +1,17 @@
-Shared Inbox v0.3.0 - 自动化测试报告
+Shared Inbox v0.4.0 自动化测试报告
 
-环境：Linux 容器，Python 3.13，Node.js 22。使用临时数据库、模拟邮件和模拟邮箱/AI 接口。
-Python：20 passed in 9.15s（原有 15 项回归测试及新增 5 项测试）。
-JavaScript：2 passed（Node.js 模拟 DOM、HTTP 和计时器环境）。
-Python py_compile 与 JavaScript node --check 通过。
+环境：Linux，Python + pytest/FastAPI TestClient，Node.js 模拟 DOM。
+Python：24 passed（原有 20 项 + 新增 4 项）
+JavaScript：3 passed（原有 2 项 + 新增 1 项）
+合计：27 / 27 通过。
 
-新增 Python 测试：
-1. 管理员权限、规则优先顺序、跨邮箱去重、标签搜索、负责人及优先级保护、停止后续规则、更新冲突及删除审计。
-2. 本地归档及保留原始邮件；拒绝无效条件、无效负责人、空操作和互斥操作。
-3. 自定义 AI 分类的权限、版本冲突及兜底校验；自定义分类传入模拟 AI，分类后规则执行、历史标签保留及禁止自动发送。
-4. 草稿创建及编辑请求幂等、版本冲突、不同用户权限、无变化不产生版本、审核中禁止修改及已审核内容修改后审核失效。
-5. 模拟 v0.2.0 数据库结构升级，保留已有草稿及版本记录，重复初始化正常。
+新增测试：
+1. 附件权限、中文文件名、上传、版本冲突、移除、历史下载、审核失效、重复发件保护、发件记录及操作审计。
+2. Outlook 大小限制、切换发件邮箱校验、纯附件邮件、SHA-256 完整性验证及 Outlook 模拟发送。
+3. Gmail base64url JSON 与 Outlook base64 MIME 请求格式验证（模拟 HTTP 客户端）。
+4. 附件表增量迁移及旧草稿保留、数据库外键检查（模拟旧数据库）。
+5. JavaScript 上传先保存草稿、上传期间禁止系统内导航、上传后自动保存版本更新（模拟 DOM）。
 
-新增 JavaScript 测试：
-1. 800 毫秒防抖、失败响应重试复用同一请求标识、导航前保存。
-2. 保存进行中继续输入时串行保存最新内容。
-
-浏览器端到端：已编写 tests/browser_smoke.py，实际尝试运行时 Chromium 对本机地址返回 ERR_BLOCKED_BY_ADMINISTRATOR，未完成浏览器登录及交互流程。不可将模拟 DOM 测试等同于真实浏览器测试。
-未测试：Windows 实机及 CMD、Docker 容器部署、真实 Gmail / Outlook OAuth 与收发、真实 AI 模型接口、长期并发及生产安全审计。仍为开发预览版。
+Python 编译及 JavaScript 语法检查通过。
+未验证：真实浏览器端到端操作、真实 Gmail/Outlook/AI 联调、Windows 实机、Docker 构建及部署、长期运行、真实大文件投递。
+没有使用真实账户发送任何邮件。
