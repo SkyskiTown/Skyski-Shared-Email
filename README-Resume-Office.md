@@ -1,8 +1,10 @@
-# 协作邮件中心 v0.9.2 - Office 版式、转发附件及断点续传
+# 协作邮件中心 v0.9.4 - Office 版式、转发附件及断点续传
+
+部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
 ## 一、Office 版式预览
 
-支持 DOCX、XLSX、PPTX。程序在服务器本地使用 LibreOffice 将文件转换为 PDF，再将对应页面渲染为 PNG。可查看文字、表格、图表、图片及分页。Excel 按文档打印设置分页，PowerPoint 按幻灯片分页，不是可编辑的 Office 网页。缺少原字体、复杂公式、特殊动画、页面设置等可能导致与 Microsoft Office 不一致。最多转换前 100 页，单文件 25 MiB。每次翻页会重新转换，未实现预览缓存。
+支持 DOCX、XLSX、PPTX。程序在服务器本地使用 LibreOffice 将文件转换为 PDF，再将对应页面渲染为 PNG。可查看文字、表格、图表、图片及分页。Excel 按文档打印设置分页，PowerPoint 按幻灯片分页，不是可编辑的 Office 网页。缺少原字体、复杂公式、特殊动画、页面设置等可能导致与 Microsoft Office 不一致。最多转换前 100 页，单文件 25 MiB。每页预览可使用服务器缓存，详见 [预览缓存说明](README-Cache-Upload.md)。
 
 Windows：
 
@@ -43,7 +45,7 @@ Docker：新版 Dockerfile 已加入 LibreOffice Writer、Calc、Impress 与中�
 3. 此时可选择“重新开始上传”。程序先确认原远端记录仍是草稿，删除该草稿并得到成功响应后，再按原审核版本重新创建和上传。若无法确认删除结果，则转为 unknown，必须由主管核实。请勿在 Outlook 网页或其他客户端修改、发送或删除程序创建的远端草稿。
 4. 全部附件确认完成后才进入最终发件。最终请求开始后，无论网络超时还是程序退出，系统都不会自动重发；unknown 状态需要主管核对真实邮箱。accepted 仅表示服务商受理请求，不代表邮件最终送达。
 
-重启后不会自动发送，原用户需手动点击继续上传。当前仅提供已确认的附件数量及当前附件偏移量，不提供实时百分比。跨进程恢复依赖数据库和密钥均完整。旧版本中已处于 unknown 的发件记录没有检查点，不能追溯为可续传任务。
+重启后不会自动发送，原用户需手动点击继续上传。当前提供已确认字节数、百分比、实时速度及预计剩余时间；详见 [实时上传速度](README-Upload-Speed.md)。跨进程恢复依赖数据库和密钥均完整。旧版本中已处于 unknown 的发件记录没有检查点，不能追溯为可续传任务。
 
 ## 四、升级
 
@@ -56,3 +58,16 @@ Microsoft Graph 大附件：https://learn.microsoft.com/en-us/graph/outlook-larg
 LibreOffice 命令行：https://help.libreoffice.org/latest/zh-CN/text/shared/guide/start_parameters.html
 
 实际 LibreOffice 转换在 Linux 测试成功；Outlook 续传和发件使用模拟接口。Windows 实机、Docker 构建、真实邮箱联调、真实浏览器端到端及会话查询兼容性尚未验证。详见 TEST-REPORT.txt。
+
+## 实际运行截图
+
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+
+**本地 LibreOffice 实际渲染的 DOCX 测试附件**
+
+![本地 LibreOffice 实际渲染的 DOCX 测试附件](docs/screenshots/office-preview.png)
+
+**邮件附件栏**
+
+![邮件附件栏](docs/screenshots/attachments.png)
+

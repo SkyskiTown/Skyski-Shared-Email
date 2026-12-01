@@ -1,8 +1,10 @@
-# 协作邮件中心 v0.9.2 - Outlook 大附件与在线预览
+# 协作邮件中心 v0.9.4 - Outlook 大附件与在线预览
+
+部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
 ## 下一步计划
 
-进行真实 Gmail、Outlook 和 AI 接口联调、Windows 实机及 Docker 部署测试；完善实时上传进度、浏览器到服务器的断点恢复、备份及恢复功能。
+进行真实 Gmail、Outlook 和 AI 接口联调、Windows 实机及 Docker 部署测试；完善备份及恢复功能；实时上传进度和浏览器断点恢复已实现，详见 README-Cache-Upload.md。
 
 ## Outlook 大附件
 
@@ -40,3 +42,20 @@ Microsoft Graph 的附件上传接口支持单文件最高 150 MB，但本项目
 ## 验证状态
 
 本版在 Linux 环境执行自动化测试。真实 Gmail、Outlook、AI 接口、Windows 与 Docker 实机部署及真实浏览器端到端测试尚未完成。详见 TEST-REPORT.txt。
+
+## 实际运行截图
+
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+
+**文本附件在线预览**
+
+![文本附件在线预览](docs/screenshots/text-preview.png)
+
+**LibreOffice 版式预览**
+
+![LibreOffice 版式预览](docs/screenshots/office-preview.png)
+
+**浏览器至服务器的附件上传示例（非 Outlook 远端传输）**
+
+![浏览器至服务器的附件上传示例（非 Outlook 远端传输）](docs/screenshots/upload-speed.png)
+

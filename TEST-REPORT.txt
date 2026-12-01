@@ -1,14 +1,7 @@
-Skyski 协作邮件中心 v0.9.2
-
-Python 回归及新增归档保护测试：39 passed in 24.75s (python -m pytest -q)。
-JavaScript 回归：10/10 (node --test tests/autosave.test.cjs)。
-JavaScript app.js、layout.js 语法检查：通过。
-Chromium 实际 HTML/CSS/JS、模拟 API 交互测试：通过，验证六项收件箱筛选、无删除按钮、归档/取消归档、原有布局和移动端交互。
-新增后端测试验证普通用户及管理员拒绝删除请求、权限保护、归档及恢复、原附件不变、旧版垃圾箱迁移及审计记录保留。
-未修改数据库结构；启动时迁移旧版 trash 状态。归档仅作用于本地系统，不修改原始邮箱。内部未发送的临时 Outlook 草稿和缓存清理机制仍保留。
-真实 Gmail、Outlook、AI 接口，真实 HTTP 联调，Windows 实机及 Docker 构建运行尚未测试。
-
-
-v0.9.3: CSS from approved brighter trial; see docs/theme-render-log.txt for trial verification. Version labels updated for archival packaging; full regression not rerun during archiving.
-
-v0.9.4: 41 Python tests passed; 10 JavaScript tests passed. Chromium header growth/shrink, draft persistence, reply and stationery smoke tests passed via HTTP test bridge. Real email delivery not tested.
+Skyski v0.9.4 图文部署包验证
+Python 回归测试：41 passed。
+JavaScript 回归测试：10 passed。
+实际 Chromium + FastAPI + SQLite（HTTP 测试桥接）：登录、收件、阅读、附件列表、文本预览、缓存命中、LibreOffice DOCX 版式预览、规则设置、自动保存与待审核截图已取得。
+附件上传速度截图使用测试桥接限速，已获得服务器确认分片后的数值；本轮中断/恢复截图补拍未完成。
+模板、信纸、输入框扩展采用此前 v0.9.4 实际浏览器截图。
+未连接真实 Gmail/Outlook；未执行 Windows 10/11 实机安装，当前环境无 Docker，未构建镜像。

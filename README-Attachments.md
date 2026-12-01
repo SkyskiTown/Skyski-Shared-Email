@@ -1,4 +1,6 @@
-# 协作邮件中心 v0.9.2 - 发件附件
+# 协作邮件中心 v0.9.4 - 发件附件
+
+部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
 ## 使用方法
 
@@ -32,3 +34,16 @@
 - Microsoft Graph MIME 发件：https://learn.microsoft.com/en-us/graph/outlook-send-mime-message
 
 本版本为开发预览版，真实 Gmail、Outlook 发件及 Windows/Docker 实机部署仍需验证。
+
+## 实际运行截图
+
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+
+**编辑草稿并上传测试附件（测试传输限速）**
+
+![编辑草稿并上传测试附件（测试传输限速）](docs/screenshots/upload-speed.png)
+
+**邮件附件栏与下载/预览入口**
+
+![邮件附件栏与下载/预览入口](docs/screenshots/attachments.png)
+

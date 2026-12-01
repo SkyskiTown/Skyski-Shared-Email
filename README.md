@@ -5,16 +5,16 @@ v0.9.4 新增个人及共享邮件模板、HTML 邮件信纸（含内嵌背景�
 
 可自行部署的开发预览版。Gmail 为默认发件邮箱及重复邮件首选显示来源，Outlook 可独立收件和发件。所有处理人员使用各自的本地账号登录。
 
-## v0.9.3 界面更新
-
-采用已确认的明亮层级配色，保留顶栏分隔线及原有布局。此版本基于 v0.9.2，未改变邮件处理逻辑。
-
 ## 下一步计划
 
 1. 完成真实 Gmail 与 Outlook OAuth 授权、收发和断网恢复测试。
 2. 实现服务端增量同步、历史发件同步、归档双向同步、重试队列和手动拆分重复邮件。
 3. 增加用户停用和密码重置、实时通知及分页；增加规则预览、历史邮件批量处理及更完整的分类筛选。
 4. 进行生产安全评估、备份恢复及长期运行测试。
+
+## 界面配色
+
+采用已确认的明亮层级配色，保留顶栏分隔线及原有布局。v0.9.4 保留 v0.9.3 的配色和栏目布局。
 
 ## 已实现功能
 
@@ -29,7 +29,7 @@ v0.9.4 新增个人及共享邮件模板、HTML 邮件信纸（含内嵌背景�
 - 发件操作预先写入数据库，防重复提交。邮件发送失败或状态不明确时，不自动重发或切换邮箱；主管核对真实邮箱后可确认是否已发出，或者允许后续回复。服务商接受请求不等于收件人已经收到。
 - 操作记录包含身份、时间、动作和相关邮件。普通用户不能通过应用接口修改记录。管理员若直接访问数据库仍能修改，尚非防篡改审计。
 - 草稿自动保存、历史版本与独立审核；AI 分类可自定义，邮件自动处理规则支持标签、优先级、分配及本地归档。
-- 接收附件并下载，支持发件附件上传、移除、历史版本及审核、Outlook 分片上传及跨进程续传、本地 Office 版式预览（需启用），详见 [附件使用教程](README-Attachments.md)。邮件正文以纯文本展示，不执行 HTML、不自动加载远程图片。
+- 接收附件并下载，支持发件附件上传、移除、历史版本及审核、Outlook 分片上传及跨进程续传、本地 Office 版式预览（需启用），详见 [附件使用教程](README-Attachments.md)。收件正文以纯文本展示，不执行外部 HTML、不自动加载远程图片；发件可使用本地设计的 HTML 信纸。
 
 新增功能及配置：[Office 版式、转发附件与断点续传](README-Resume-Office.md)。
 
@@ -37,28 +37,18 @@ v0.9.4 新增个人及共享邮件模板、HTML 邮件信纸（含内嵌背景�
 
 新增：[实时上传速度及预计剩余时间](README-Upload-Speed.md)。
 
-## 部署前准备
+## 安装前提与环境依赖
 
-需要安装 Docker 和 Docker Compose 的 Linux/飞牛 OS 服务器。确保服务器可以访问 Google 和 Microsoft 的授权及邮件 API。Gmail 不通时，Outlook 的同步线程独立运行；这不是网络代理服务。
+请先阅读 [安装前提与环境依赖](README-Requirements.md)。Windows 10/11 64 位需 Python 3.12/3.13 64 位（含 pip、venv）；Linux/飞牛 OS 需 Docker Engine 与 Compose v2，容器自带 Python 3.12。两版均需现代浏览器及可用磁盘空间，建议 2 核、4 GB RAM、10 GB 可用空间（非实测最低值），多人或 Office 预览建议 8 GB RAM。默认监听 127.0.0.1:8080。安装依赖需要联网；邮箱 OAuth、AI、Office 预览和远程 HTTPS 的具体条件及完整依赖版本见上述文档。普通运行无需 Node.js 或外部数据库。
 
-建议先使用专门的测试邮箱，不要直接绑定正式邮箱。应用默认仅在服务器本机的 127.0.0.1:8080 监听，远程用户应通过已配置的 HTTPS 反向代理访问。请勿直接将 HTTP 端口开放到公网。
+## 安装与部署
 
-## 安装步骤
+Windows 原生版与 Linux (Docker) 版共享核心代码及网页界面。请下载与你的运行环境对应的部署包。GitHub 仓库中的 packages 目录提供两个平台 ZIP；若从源码构建，可运行 `python scripts/build_packages.py`（需要 Git 和 Python）。
 
-1. 解压项目，进入 shared-inbox 文件夹。
-2. 执行 `cp .env.example .env`，使用文本编辑器修改 `.env`。`PUBLIC_URL` 必须是浏览器实际访问的完整站点地址，不带尾部斜杠。例如本机测试为 `http://localhost:8080`；正式部署应使用 `https://你的邮件系统域名`。
-3. 执行以下命令：
+- [Windows 原生部署](README-Windows.md)：安装 Python 3.12/3.13 后运行 Install.cmd、Configure.cmd 与 Start.cmd。
+- [Linux (Docker) 部署](README-Docker.md)：安装 Docker 与 Compose v2 后配置 `.env`、构建镜像、初始化管理员并启动。
 
-```sh
-docker compose build
-docker compose run --rm inbox python app.py init-admin admin
-docker compose up -d
-```
-
-按提示设置至少 12 个字符的管理员密码。不要在命令参数中写密码。
-
-4. 在浏览器访问 PUBLIC_URL。使用管理员账户登录。若使用远程服务器，需要先设置 HTTPS 反向代理，或从电脑运行 `ssh -L 8080:127.0.0.1:8080 你的服务器用户名@你的服务器地址`，保持 SSH 连接，然后访问 http://localhost:8080。SSH 隧道示例要求 PUBLIC_URL 为 http://localhost:8080。
-5. 可在用户管理页面为处理人员创建账户。授权邮箱前可以先验证登录、用户和权限。
+以下两种邮箱授权步骤适用于两种部署。
 
 ## Gmail 授权
 
@@ -74,7 +64,7 @@ docker compose up -d
 3. 在 Certificates & secrets 创建客户端密钥，并复制密钥 Value（不是 Secret ID）。将应用 ID 与密钥填入 `.env` 的 OUTLOOK_CLIENT_ID 与 OUTLOOK_CLIENT_SECRET。
 4. 添加 Microsoft Graph 委托权限 Mail.ReadWrite、Mail.Send、User.Read、offline_access。组织账户可能需要管理员同意。注意密钥到期后需更新。
 
-完成配置后运行 `docker compose up -d --force-recreate`。登录管理员账户，点击左侧的“连接邮箱”，分别授权 Gmail 和 Outlook。授权过程中需要浏览器和服务器都能访问相应服务。
+完成配置后，Windows 用户应运行 Stop.cmd 再运行 Start.cmd；Docker 用户应运行 `docker compose up -d --force-recreate`。登录管理员账户，点击左侧的“连接邮箱”，分别授权 Gmail 和 Outlook。授权过程中需要浏览器和服务器都能访问相应服务。
 
 ## 使用方法
 
@@ -86,7 +76,7 @@ docker compose up -d
 
 ## 数据与安全
 
-Docker named volume inbox-data 保存数据库、原始邮件、加密的 OAuth 凭据以及加密密钥。请一起备份，并限制读取权限。密钥与数据库同盘，不防止拥有整个服务器/备份读取权限的人员解密。`.env` 含应用密钥，不要提交到 GitHub。应用没有默认密码。仅允许一份应用实例、一个 Uvicorn worker；多实例会破坏发件恢复和进程级锁的假设。建议仅在可信局域网或 HTTPS 反向代理后试用。没有完成生产安全审计、磁盘配额、附件杀毒或自动备份。用户具有共享邮箱内容访问权限，不适合互相隔离的多租户环境。
+Windows 的 `data` 目录或 Docker 命名数据卷 `inbox-data` 保存数据库、原始邮件、加密的 OAuth 凭据以及加密密钥。请一起备份，并限制读取权限。密钥与数据库同盘，不防止拥有整个服务器/备份读取权限的人员解密。`.env` 含应用密钥，不要提交到 GitHub。应用没有默认密码。仅允许一份应用实例、一个 Uvicorn worker；多实例会破坏发件恢复和进程级锁的假设。建议仅在可信局域网或 HTTPS 反向代理后试用。没有完成生产安全审计、磁盘配额、附件杀毒或自动备份。用户具有共享邮箱内容访问权限，不适合互相隔离的多租户环境。
 
 ## 开发测试
 
@@ -111,8 +101,29 @@ python -m pytest -q
 - https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0
 - https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0
 
-Windows 原生部署请参阅 [README-Windows.md](README-Windows.md)。
+完整功能说明及配图索引见 [docs/README.md](docs/README.md)。
 
 ## 邮件保留策略
 
 自 v0.9.2 起，系统不提供已收或已发邮件的删除功能，也不提供垃圾箱。归档仅改变本地处理状态，仍可在全部邮件或归档中查询、阅读及下载附件。取消归档后恢复为待处理。升级时旧版垃圾箱记录自动迁入归档，保留原邮件、附件、负责人及历史记录，并追加系统迁移审计。程序内部清理未发送的 Outlook 临时草稿、废弃草稿或缓存不属于邮件删除功能。
+
+## 实际运行截图
+
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+
+**统一收件箱**
+
+![统一收件箱](docs/screenshots/inbox.png)
+
+**邮件阅读界面**
+
+![邮件阅读界面](docs/screenshots/reading.png)
+
+**HTML 信纸设计器**
+
+![HTML 信纸设计器](docs/screenshots/stationery-02-stationery-designer.png)
+
+**收件人及主题自动扩展**
+
+![收件人及主题自动扩展](docs/screenshots/header-expanded.png)
+

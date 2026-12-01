@@ -23,9 +23,31 @@ Validate live Gmail and Outlook integration and real Windows/Docker deployments.
 - v0.9.1: Simplified navigation and inbox filters.
 - v0.9.2: Remove email deletion; retain archiving.
 - v0.9.3: Approved brighter hierarchical interface theme.
+- v0.9.4: Personal/shared templates, HTML stationery and auto-growing header fields.
+
+## Prerequisites
+
+Windows: 64-bit Windows 10/11 and 64-bit Python 3.12 (recommended) or 3.13 with pip and venv. Linux: maintained Docker Engine and Compose v2; the image supplies Python 3.12 and LibreOffice components. Suggested starting resources (not measured minimums): 2 CPU cores, 4 GB RAM and 10 GB free space; 8 GB RAM for multiple users or Office previews. Use a supported browser; port 8080 is bound to loopback by default. Install/build requires access to package/image repositories. Mail requires separately authorized Gmail API or Microsoft Graph OAuth applications and network access; AI is optional and off by default. Office layout preview is optional and off by default; Windows requires LibreOffice if enabled. Remote access should use HTTPS with a valid certificate and matching OAuth callback URLs. Runtime dependency ranges are in requirements.txt; development-only dependencies are in requirements-test.txt. No external SQL server or Node.js is required at runtime. See [full prerequisites and checks (Chinese)](README-Requirements.md). Native Windows and Docker deployment and live mailbox integration remain unverified.
 
 ## Deployment
 
-Windows: follow README-Windows.md. Docker: follow README.md and the included compose.yaml. Keep the data directory and .env configuration when upgrading. Never commit real mailbox credentials, tokens or database files.
+Windows: follow README-Windows.md. Docker: follow README-Docker.md and the included compose.yaml. Keep the data directory and .env configuration when upgrading. Never commit real mailbox credentials, tokens or database files.
 
 This English overview is an archival summary, not a complete translation of the Chinese manual.
+
+## Actual browser screenshots
+
+Screenshots were captured from the running application using synthetic test data. The current browser test bridge connects to the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
+
+**Unified inbox**
+
+![Unified inbox](docs/screenshots/inbox.png)
+
+**HTML stationery designer**
+
+![HTML stationery designer](docs/screenshots/stationery-02-stationery-designer.png)
+
+**Auto-growing recipient and subject fields**
+
+![Auto-growing recipient and subject fields](docs/screenshots/header-expanded.png)
+

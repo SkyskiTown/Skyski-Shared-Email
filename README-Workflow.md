@@ -1,4 +1,6 @@
-# 协作邮件中心 v0.9.2 - 草稿审核与 AI 辅助处理
+# 协作邮件中心 v0.9.4 - 草稿审核与 AI 辅助处理
+
+部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
 ## 下一步计划
 
@@ -56,4 +58,21 @@ Docker：在原 Compose 项目目录更新代码及配置模板，保留原 .env
 
 ## 测试范围
 
-20 项 Python 自动化测试及 2 项 JavaScript 模拟交互测试通过。真实 Windows 批处理、Docker 容器、Gmail、Outlook 和 AI 模型接口未实际联调；Chromium 本地访问受环境策略限制，浏览器端到端测试未完成；模拟测试不等于生产环境验收。详见 TEST-REPORT.txt。
+v0.9.4 的 Python 回归测试 41 项及 JavaScript 测试 10 项均通过。真实 Windows 批处理、Docker 容器、Gmail、Outlook 和 AI 模型接口未实际联调；Chromium 本地访问受环境策略限制，浏览器端到端测试未完成；模拟测试不等于生产环境验收。详见 TEST-REPORT.txt。
+
+## 实际运行截图
+
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+
+**阅读邮件及 AI 辅助处理入口**
+
+![阅读邮件及 AI 辅助处理入口](docs/screenshots/reading.png)
+
+**草稿自动保存**
+
+![草稿自动保存](docs/screenshots/autosave.png)
+
+**草稿提交审核后处于待审核状态**
+
+![草稿提交审核后处于待审核状态](docs/screenshots/pending-review.png)
+

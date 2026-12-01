@@ -1,4 +1,6 @@
-# 协作邮件中心 v0.9.2 - 自定义规则与草稿自动保存
+# 协作邮件中心 v0.9.4 - 自定义规则与草稿自动保存
+
+部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
 ## 下一步计划
 
@@ -41,3 +43,20 @@
 ## 测试
 
 运行 python -m pytest -q 执行后端测试。安装 Node.js 后可运行 node --test tests/autosave.test.cjs 验证模拟界面自动保存。Node.js 仅用于开发测试，不是程序运行依赖。可选浏览器测试脚本 tests/browser_smoke.py 需要 Playwright 和 Chromium，默认使用 /usr/bin/chromium，可通过 CHROMIUM_PATH 指定可执行文件。当前容器的 Chromium 拒绝访问本机测试地址，完整浏览器端到端测试未完成。测试报告见 TEST-REPORT.txt。
+
+## 实际运行截图
+
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+
+**自定义 AI 分类规则**
+
+![自定义 AI 分类规则](docs/screenshots/ai-policy.png)
+
+**邮件自动处理规则**
+
+![邮件自动处理规则](docs/screenshots/rules.png)
+
+**草稿自动保存状态**
+
+![草稿自动保存状态](docs/screenshots/autosave.png)
+
