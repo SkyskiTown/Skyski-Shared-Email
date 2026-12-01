@@ -12,17 +12,17 @@
 
 ## 实际运行截图
 
-以下为实际程序浏览器截图，使用测试邮件和临时数据库。新补拍的界面通过测试桥接连接真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+以下为实际程序浏览器截图，使用测试邮件和临时数据库。全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
 
-**模板选择与预览（v0.9.4 功能预览阶段）**
+**模板选择与预览**
 
-![模板选择与预览（v0.9.4 功能预览阶段）](docs/screenshots/template-02-select-template.png)
+![模板选择与预览](docs/screenshots/template-02-select-template.png)
 
-**新建/编辑模板（v0.9.4 功能预览阶段）**
+**新建/编辑模板**
 
-![新建/编辑模板（v0.9.4 功能预览阶段）](docs/screenshots/template-04-template-edit.png)
+![新建/编辑模板](docs/screenshots/template-04-template-edit.png)
 
-**回复邮件套用模板（v0.9.4 功能预览阶段）**
+**回复邮件套用模板**
 
-![回复邮件套用模板（v0.9.4 功能预览阶段）](docs/screenshots/template-06-reply-applied.png)
+![回复邮件套用模板](docs/screenshots/template-06-reply-applied.png)
 

@@ -57,7 +57,7 @@ LibreOffice 命令行: https://help.libreoffice.org/latest/zh-CN/text/shared/gui
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 新补拍的界面通过测试桥接连接真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
 
 本地 LibreOffice 实际渲染的 DOCX 测试附件
 

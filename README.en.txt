@@ -37,7 +37,7 @@ This English overview is an archival summary, not a complete translation of the 
 
 Actual browser screenshots
 
-Screenshots were captured from the running application using synthetic test data. The current browser test bridge connects to the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
+Screenshots were captured from the running application using synthetic test data. All screenshots were recaptured after removing circular logo clipping, using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
 
 Unified inbox
 

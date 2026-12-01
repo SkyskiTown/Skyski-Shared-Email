@@ -1,6 +1,6 @@
 # Skyski v0.9.4 图文说明索引
 
-各说明文档的图片均使用仓库/压缩包相对路径，解压后可离线查看，不依赖外部图片网址。截图使用虚构数据，非真实邮箱。新拍截图采用实际 FastAPI、SQLite 与 Chromium 测试桥接；速度截图采用测试限速与服务器真实确认分片。续传浏览器截图补拍未完成，不能据此声称本轮续传端到端测试通过。
+各说明文档的图片均使用仓库/压缩包相对路径，解压后可离线查看，不依赖外部图片网址。截图使用虚构数据，非真实邮箱。全部 24 张功能截图已在取消图标圆形裁切后重新拍摄, 采用实际 FastAPI、SQLite 与 Chromium；速度截图采用测试限速与服务器真实确认分片。续传浏览器截图补拍未完成，不能据此声称本轮续传端到端测试通过。
 
 - [README-Attachments.md](../README-Attachments.md)：编辑草稿并上传测试附件（测试传输限速）、邮件附件栏与下载/预览入口。
 - [README-Cache-Upload.md](../README-Cache-Upload.md)：重复打开附件时命中服务器预览缓存、浏览器上传进度及确认速度（测试传输限速）。
@@ -9,7 +9,7 @@
 - [README-Resume-Office.md](../README-Resume-Office.md)：本地 LibreOffice 实际渲染的 DOCX 测试附件、邮件附件栏。
 - [README-Rules.md](../README-Rules.md)：自定义 AI 分类规则、邮件自动处理规则、草稿自动保存状态。
 - [README-Stationery.md](../README-Stationery.md)：邮件信纸选择及预览、信纸设计器、新建邮件应用信纸、回复邮件应用信纸。
-- [README-Templates.md](../README-Templates.md)：模板选择与预览（v0.9.4 功能预览阶段）、新建/编辑模板（v0.9.4 功能预览阶段）、回复邮件套用模板（v0.9.4 功能预览阶段）。
+- [README-Templates.md](../README-Templates.md)：模板选择与预览、新建/编辑模板、回复邮件套用模板。
 - [README-Upload-Speed.md](../README-Upload-Speed.md)：真实服务器确认分片后的实时速度及预计剩余时间（测试传输限速）。
 - [README-Windows.md](../README-Windows.md)：登录页面（两种部署共用的网页界面）、登录后的收件箱、编辑 HTML 信纸邮件。
 - [README-Workflow.md](../README-Workflow.md)：阅读邮件及 AI 辅助处理入口、草稿自动保存、草稿提交审核后处于待审核状态。

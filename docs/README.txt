@@ -9,7 +9,7 @@ Skyski v0.9.4 图文说明索引
 - README-Resume-Office.md (../README-Resume-Office.md): 本地 LibreOffice 实际渲染的 DOCX 测试附件, 邮件附件栏. 
 - README-Rules.md (../README-Rules.md): 自定义 AI 分类规则, 邮件自动处理规则, 草稿自动保存状态. 
 - README-Stationery.md (../README-Stationery.md): 邮件信纸选择及预览, 信纸设计器, 新建邮件应用信纸, 回复邮件应用信纸. 
-- README-Templates.md (../README-Templates.md): 模板选择与预览 (v0.9.4 功能预览阶段), 新建/编辑模板 (v0.9.4 功能预览阶段), 回复邮件套用模板 (v0.9.4 功能预览阶段). 
+- README-Templates.md (../README-Templates.md): 模板选择与预览 , 新建/编辑模板 , 回复邮件套用模板 . 
 - README-Upload-Speed.md (../README-Upload-Speed.md): 真实服务器确认分片后的实时速度及预计剩余时间 (测试传输限速). 
 - README-Windows.md (../README-Windows.md): 登录页面 (两种部署共用的网页界面), 登录后的收件箱, 编辑 HTML 信纸邮件. 
 - README-Workflow.md (../README-Workflow.md): 阅读邮件及 AI 辅助处理入口, 草稿自动保存, 草稿提交审核后处于待审核状态. 

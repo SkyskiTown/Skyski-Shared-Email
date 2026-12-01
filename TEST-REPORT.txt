@@ -1,7 +1,7 @@
 Skyski v0.9.4 图文部署包验证
-Python 回归测试：41 passed。
-JavaScript 回归测试：10 passed。
-实际 Chromium + FastAPI + SQLite（HTTP 测试桥接）：登录、收件、阅读、附件列表、文本预览、缓存命中、LibreOffice DOCX 版式预览、规则设置、自动保存与待审核截图已取得。
-附件上传速度截图使用测试桥接限速，已获得服务器确认分片后的数值；本轮中断/恢复截图补拍未完成。
-模板、信纸、输入框扩展采用此前 v0.9.4 实际浏览器截图。
-未连接真实 Gmail/Outlook；未执行 Windows 10/11 实机安装，当前环境无 Docker，未构建镜像。
+Python 回归测试: 41 passed.
+JavaScript 回归测试: 10 passed.
+全部 24 张功能截图重新由实际 Chromium、FastAPI 与临时 SQLite 测试数据库生成. 旧版 3 张兼容路径截图同步更新. 图标保持原始透明 PNG, CSS border-radius:0.
+测试通过: 登录、收件、阅读、附件列表、文本预览、缓存命中、LibreOffice DOCX 版式预览、规则设置、自动保存、待审核、模板、信纸、输入框增高及缩回、实际服务器确认分片与上传速率.
+上传速度为测试限速, 未实测 Outlook 远端传输, 本轮未重测断点续传.
+未连接真实 Gmail/Outlook; 未执行 Windows 10/11 实机安装及 Docker 镜像构建.
