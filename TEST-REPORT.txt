@@ -1,17 +1,17 @@
-Shared Inbox v0.4.0 自动化测试报告
+Shared Inbox v0.5.0 - 自动化测试报告
+测试环境：Linux，本地 Python 及 Node.js，模拟邮件服务接口。
 
-环境：Linux，Python + pytest/FastAPI TestClient，Node.js 模拟 DOM。
-Python：24 passed（原有 20 项 + 新增 4 项）
-JavaScript：3 passed（原有 2 项 + 新增 1 项）
-合计：27 / 27 通过。
-
+Python pytest：30 passed（原有 24 项测试 + 新增 6 项测试）。
 新增测试：
-1. 附件权限、中文文件名、上传、版本冲突、移除、历史下载、审核失效、重复发件保护、发件记录及操作审计。
-2. Outlook 大小限制、切换发件邮箱校验、纯附件邮件、SHA-256 完整性验证及 Outlook 模拟发送。
-3. Gmail base64url JSON 与 Outlook base64 MIME 请求格式验证（模拟 HTTP 客户端）。
-4. 附件表增量迁移及旧草稿保留、数据库外键检查（模拟旧数据库）。
-5. JavaScript 上传先保存草稿、上传期间禁止系统内导航、上传后自动保存版本更新（模拟 DOM）。
+1. Outlook 大附件分片范围、顺序、小附件混合发送、MIME 草稿及回复头。
+2. 上传失败清理草稿、最终发送超时禁止重发、不可信上传 URL 拦截。
+3. PDF 多页、PNG、纯文本及恶意格式/预览上限。
+4. 收件和草稿历史附件预览、登录验证、审计及完整性校验。
+5. Outlook 25 MiB 配置、大附件发件记录远端 ID、重复请求防护。
+6. DOCX/XLSX/PPTX 简化预览及外部 XML 实体拒绝。
+原有 Outlook 容量限制回归测试使用 2 MiB 的临时测试配置，继续覆盖限额检查及完整性保护。
+JavaScript Node 模拟测试：3 passed（自动保存、并发编辑、附件上传互锁）。
+Python compileall 与 Node --check：通过。
+总计：33/33 自动化测试通过。
 
-Python 编译及 JavaScript 语法检查通过。
-未验证：真实浏览器端到端操作、真实 Gmail/Outlook/AI 联调、Windows 实机、Docker 构建及部署、长期运行、真实大文件投递。
-没有使用真实账户发送任何邮件。
+未验证：真实 Gmail、Outlook、AI 接口；真实浏览器端到端测试；Windows 实机、Docker 构建及部署；真实上传会话过期及长期稳定性测试。没有实际发送邮件。Office 预览为简化文本提取，不保证原始版式。

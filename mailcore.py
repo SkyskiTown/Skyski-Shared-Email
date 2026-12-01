@@ -107,4 +107,6 @@ class Client:
                 path=j.get('@odata.nextLink'); params=None
     def send(self,raw):
         if self.p=='gmail': return self.call('POST','/messages/send',json={'raw':base64.urlsafe_b64encode(raw).decode()}).json().get('id','')
+        from outlook_upload import needs_upload, send_large
+        if needs_upload(raw): return send_large(self,raw,getattr(self,"on_remote_draft",None))
         self.call('POST','/sendMail',data=base64.b64encode(raw),headers={'Content-Type':'text/plain'}); return ''

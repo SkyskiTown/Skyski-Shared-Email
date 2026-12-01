@@ -1,11 +1,12 @@
 """Immutable attachment blobs linked to draft revisions and outgoing records."""
 import hashlib, re, time, unicodedata, mimetypes
+import attachment_preview as preview
 from urllib.parse import quote
 from fastapi import HTTPException, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-LIMITS={'gmail':20*1024*1024,'outlook':2*1024*1024}
+LIMITS={'gmail':20*1024*1024,'outlook':25*1024*1024}
 MAX_FILES=20
 
 def schema(c):
@@ -86,14 +87,22 @@ def install(a,w):
             if not f:raise HTTPException(404,'附件不存在')
             d=bump(c,u,d);c.execute('DELETE FROM draft_version_files WHERE draft_id=? AND revision=? AND file_id=?',(did,d['revision'],fid));w.record(c,a,u,d,'draft_attachment_remove',f['name']+' · SHA-256 '+f['sha256']);return {'revision':d['revision'],'attachments':metadata(c,did,d['revision'])}
     @a.app.get('/api/drafts/{did}/versions/{rev}/attachments/{fid}')
-    def download(did:int,rev:int,fid:int,u=Depends(a.user)):
+    def download(did:int,rev:int,fid:int,preview_page:int|None=None,u=Depends(a.user)):
         with a.db() as c:
             d=w.getdraft(c,did);r=c.execute('SELECT f.* FROM draft_files f JOIN draft_version_files v ON v.file_id=f.id WHERE v.draft_id=? AND v.revision=? AND f.id=?',(did,rev,fid)).fetchone()
             if not r:raise HTTPException(404,'附件不存在')
-            a.audit(c,u,d['message_id'],'draft_attachment_download',f'草稿 #{did} V{rev} · '+r['name']);return file_response(r)
+            a.audit(c,u,d['message_id'],'draft_attachment_preview' if preview_page is not None else 'draft_attachment_download',f'草稿 #{did} V{rev} · '+r['name'])
+        if preview_page is not None:
+            if len(r['data'])!=r['size'] or hashlib.sha256(r['data']).hexdigest()!=r['sha256']:raise HTTPException(409,'附件完整性校验失败')
+            return preview.render(r['name'],r['data'],preview_page)
+        return file_response(r)
     @a.app.get('/api/outgoing/{oid}/attachments/{fid}')
-    def sent_download(oid:int,fid:int,u=Depends(a.user)):
+    def sent_download(oid:int,fid:int,preview_page:int|None=None,u=Depends(a.user)):
         with a.db() as c:
             r=c.execute('SELECT f.*,o.message_id FROM draft_files f JOIN outgoing_files l ON l.file_id=f.id JOIN outgoing o ON o.id=l.outgoing_id WHERE o.id=? AND f.id=?',(oid,fid)).fetchone()
             if not r:raise HTTPException(404,'附件不存在')
-            a.audit(c,u,r['message_id'],'outgoing_attachment_download',f'发件 #{oid} · '+r['name']);return file_response(r)
+            a.audit(c,u,r['message_id'],'outgoing_attachment_preview' if preview_page is not None else 'outgoing_attachment_download',f'发件 #{oid} · '+r['name'])
+        if preview_page is not None:
+            if len(r['data'])!=r['size'] or hashlib.sha256(r['data']).hexdigest()!=r['sha256']:raise HTTPException(409,'附件完整性校验失败')
+            return preview.render(r['name'],r['data'],preview_page)
+        return file_response(r)

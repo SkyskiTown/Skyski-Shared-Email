@@ -1,4 +1,4 @@
-Skyski Shared Email v0.4.0
+Skyski Shared Email v0.5.0
 
 Development preview; not a verified production release.
 
@@ -12,6 +12,7 @@ Version history
 - v0.2.0: Draft review and AI-assisted email processing.
 - v0.3.0: Custom rules and draft autosave.
 - v0.4.0: Outgoing attachments.
+- v0.5.0: Outlook large attachments and online previews.
 
 Deployment
 

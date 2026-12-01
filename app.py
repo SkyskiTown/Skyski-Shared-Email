@@ -11,6 +11,7 @@ from cryptography.fernet import Fernet
 import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
 import workflow, automation_rules as ar, outgoing_files as of, sys
+import attachment_preview as preview
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts REAL, user_id INTEGE
 CREATE TABLE IF NOT EXISTS outgoing(id INTEGER PRIMARY KEY, request_id TEXT UNIQUE, message_id INTEGER, user_id INTEGER, provider TEXT, recipient TEXT, subject TEXT, body TEXT, mid TEXT, status TEXT, error TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
+        if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
         workflow.schema(c,recover)
         ar.schema(c)
         # An interrupted send is ambiguous, never automatically retry it.
@@ -110,7 +112,7 @@ app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 async def guard(req,call_next):
     if req.method not in ('GET','HEAD','OPTIONS') and (req.headers.get('X-Inbox-Request')!='1' or (req.headers.get('origin') and req.headers['origin']!=PUBLIC)):
         return Response('Invalid request origin',status_code=403)
-    resp=await call_next(req); resp.headers['Cache-Control']='no-store'; resp.headers['X-Content-Type-Options']='nosniff'; resp.headers['Referrer-Policy']='no-referrer'; resp.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"; return resp
+    resp=await call_next(req); resp.headers['Cache-Control']='no-store'; resp.headers['X-Content-Type-Options']='nosniff'; resp.headers['Referrer-Policy']='no-referrer'; resp.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"; return resp
 @app.get('/')
 def home(): return FileResponse(ROOT/'static'/'index.html')
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
@@ -212,12 +214,13 @@ def mark_seen(mid:int,u=Depends(user)):
     with db() as c: getmsg(c,mid); c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(u['id'],mid));audit(c,u,mid,'view')
     return {'ok':True}
 @app.get('/api/messages/{mid}/attachment/{i}')
-def attachment(mid:int,i:int,u=Depends(user)):
+def attachment(mid:int,i:int,preview_page:int|None=None,u=Depends(user)):
     from urllib.parse import quote
     with db() as c:
         getmsg(c,mid); raw=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC LIMIT 1",(mid,)).fetchone()[0]; items=parse(raw)['attachments']
         if not 0<=i<len(items):raise HTTPException(404)
-        n,t,d=items[i];audit(c,u,mid,'attachment_download',n)
+        n,t,d=items[i];audit(c,u,mid,'attachment_preview' if preview_page is not None else 'attachment_download',n)
+    if preview_page is not None:return preview.render(n,d,preview_page)
     return Response(d,media_type='application/octet-stream',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(n,safe='')})
 class Act(BaseModel):action:str; target:int|None=None; note:str=Field(default='',max_length=10000)
 @app.post('/api/messages/{mid}/action')
@@ -265,8 +268,12 @@ def send(v:Send,u=Depends(user)):
             try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None,of.for_send(c,draft))
             except ValueError:raise HTTPException(400,'邮件格式无效')
             # Limit the actual encoded request before committing a send reservation.
-            if (p=='outlook' and 4*((len(raw)+2)//3)>4_000_000) or (p=='gmail' and len(raw)>35_000_000):raise HTTPException(413,'编码后的邮件超过当前发送方式的大小限制')
+            if p=='gmail' and len(raw)>35_000_000:raise HTTPException(413,'编码后的邮件超过当前发送方式的大小限制')
             oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid);of.link_sent(c,draft,oid)
+        def remote_draft(rid):
+            with db() as c:
+                c.execute('UPDATE outgoing SET remote_draft_id=? WHERE id=?',(rid,oid));audit(c,u,v.message_id,'outlook_remote_draft','发件记录 #'+str(oid))
+        if isinstance(cl,Client):cl.on_remote_draft=remote_draft
         try:
             cl.send(raw); state='accepted'; error=''
         except Exception as e:

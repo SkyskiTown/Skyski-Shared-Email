@@ -2,3 +2,5 @@
 .ruleblock{border:1px solid #dce4ee;border-radius:8px;padding:10px;margin:10px 0}.ruleblock textarea{min-height:65px}.checkfield{display:flex;gap:8px;align-items:center}.checkfield input{width:auto;display:inline-block;margin:0}.ruleblock select{width:100%}
 
 .attachmentrow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.35rem 0;overflow-wrap:anywhere}.attachmentrow a{max-width:100%;overflow-wrap:anywhere}
+
+.previewdialog{width:min(94vw,980px);max-height:90vh;overflow:auto;border:1px solid #b7c6d4;border-radius:10px;padding:16px;color:inherit;background:white}.previewdialog::backdrop{background:#0008}.previewdialog img{max-width:100%;height:auto;display:block;margin:12px auto}.previewdialog .toolbar{margin-bottom:10px;overflow-wrap:anywhere}.previewdialog pre{max-height:70vh}

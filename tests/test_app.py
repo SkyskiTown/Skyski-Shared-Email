@@ -350,6 +350,8 @@ def test_outgoing_attachment_review_history_and_send(clients,monkeypatch):
 
 
 def test_outlook_attachment_limits_and_integrity(clients,monkeypatch):
+    # Exercise the same limit checks using a small fixture limit.
+    monkeypatch.setitem(a.of.LIMITS,"outlook",2*1024*1024)
     admin,alice,_=clients;calls=[]
     class Fake:
         def send(self,raw):calls.append(raw)
@@ -403,3 +405,117 @@ def test_attachment_schema_upgrade(clients):
         assert copy.execute('SELECT subject FROM drafts WHERE id=?',(did,)).fetchone()[0]=='legacy draft'
         assert of.metadata(copy,did,1)==[]
         assert copy.execute('PRAGMA foreign_key_check').fetchall()==[]
+
+
+def test_large_outlook_wire_and_order(monkeypatch):
+    from mailcore import Client
+    import outlook_upload as up, base64
+    data=b'a'*(up.CHUNK+777);raw_bytes,mid=compose('a@example.org','b@example.org','大附件','body',parse(raw()),[('小.txt','text/plain',b'hello'),('大.bin','application/octet-stream',data)])
+    calls=[];ranges=[];remote=[]
+    class R:
+        def __init__(self,j=None,status=200,headers=None):self.j=j;self.status_code=status;self.headers=headers or {}
+        def json(self):return self.j
+    url="https://outlook.office.com/api/v2.0/Users('u')/Messages('m')/AttachmentSessions('s')?authtoken=secret"
+    def call(self,method,path,**kw):
+        calls.append((method,path,kw));return R({'id':'draft/id'} if path=='/messages' else {'uploadUrl':url,'nextExpectedRanges':['0']} if path.endswith('createUploadSession') else {})
+    def put(u,chunk,start,total):
+        assert u==url and total==len(data) and chunk==data[start:start+len(chunk)];ranges.append((start,len(chunk)))
+        return R({'nextExpectedRanges':[str(start+len(chunk))]}) if start+len(chunk)<total else R(status=201,headers={'Location':'https://outlook.office.com/attachment'})
+    monkeypatch.setattr(Client,'call',call);monkeypatch.setattr(up,'put_range',put)
+    c=Client('outlook',{},lambda _:None);c.on_remote_draft=remote.append;assert c.send(raw_bytes)=='draft/id'
+    assert remote==['draft/id'] and ranges==[(0,up.CHUNK),(up.CHUNK,777)]
+    assert [x[1] for x in calls]==['/messages','/messages/draft%2Fid/attachments','/messages/draft%2Fid/attachments/createUploadSession','/messages/draft%2Fid/send']
+    skeleton=base64.b64decode(calls[0][2]['data']);assert not parse(skeleton)['attachments'] and b'In-Reply-To: <m1@sample.org>' in skeleton
+    assert parse(skeleton)['mid']==mid and calls[1][2]['json']['contentBytes']=='aGVsbG8='
+
+
+def test_outlook_large_failure_never_repeats_final_send(monkeypatch):
+    from mailcore import Client,ProviderError
+    import outlook_upload as up
+    raw_bytes,_=compose('a@example.org','b@example.org','big','body',attachments=[('a.bin','application/octet-stream',b'x'*(up.CHUNK+5))]);calls=[];mode=['upload']
+    class R:
+        status_code=201;headers={'Location':'ok'}
+        def __init__(self,j=None):self.j=j
+        def json(self):return self.j
+    def call(self,method,path,**kw):
+        calls.append((method,path))
+        if path=='/messages':return R({'id':'d'})
+        if path.endswith('createUploadSession'):return R({'uploadUrl':"https://outlook.office.com/api/AttachmentSessions('s')?token=abc",'nextExpectedRanges':['0']})
+        if path.endswith('/send'):raise TimeoutError('uncertain')
+        return R()
+    def put(url,chunk,start,total):
+        if mode[0]=='upload':raise TimeoutError('secret URL')
+        r=R({'nextExpectedRanges':[str(start+len(chunk))]});r.status_code=200 if start+len(chunk)<total else 201;return r
+    monkeypatch.setattr(Client,'call',call);monkeypatch.setattr(up,'put_range',put)
+    c=Client('outlook',{},lambda _:None)
+    with pytest.raises(ProviderError) as e:c.send(raw_bytes)
+    assert 'secret URL' not in str(e.value) and ('DELETE','/messages/d') in calls and not any(p.endswith('/send') for _,p in calls)
+    calls.clear();mode[0]='send'
+    with pytest.raises(ProviderError):c.send(raw_bytes)
+    assert calls.count(('POST','/messages/d/send'))==1 and not any(m=='DELETE' for m,p in calls)
+    for url in ['http://outlook.office.com/api/AttachmentSessions(a)?q=x','https://outlook.office.com.evil.test/api/AttachmentSessions(a)?q=x','https://user@outlook.office.com/api/AttachmentSessions(a)?q=x']:
+        with pytest.raises(ValueError):up.upload_url(url)
+
+
+def test_preview_render_and_bounds():
+    import attachment_preview as p,io,base64
+    from PIL import Image
+    from fastapi import HTTPException
+    text=p.render('bad.html',b'<script>alert(1)</script>',1);assert text['kind']=='text' and text['text']=='<script>alert(1)</script>'
+    assert p.render('a.txt',b'a'*(p.MAX_TEXT+1),1)['truncated']
+    img=Image.new('RGB',(80,60),'blue');buf=io.BytesIO();img.save(buf,format='PNG');r=p.render('a.png',buf.getvalue(),1);assert r['kind']=='image' and base64.b64decode(r['image']).startswith(b'\x89PNG')
+    pdf=io.BytesIO();img.save(pdf,format='PDF',save_all=True,append_images=[img]);r=p.render('a.pdf',pdf.getvalue(),2);assert r['pages']==2 and r['kind']=='image'
+    for name,data,page,status in [('a.zip',b'bad',1,415),('a.pdf',b'bad',1,422),('a.txt',b'a',101,400),('a.png',b'<svg/>',1,422)]:
+        with pytest.raises(HTTPException) as e:p.render(name,data,page)
+        assert e.value.status_code==status
+
+
+def test_preview_authenticated_draft_history_and_incoming(clients):
+    admin,alice,_=clients
+    msg=EmailMessage();msg['From']='from@example.org';msg['To']='dest@example.org';msg['Subject']='preview';msg['Message-ID']='<preview@sample.org>';msg.set_content('body');msg.add_attachment(b'hello',maintype='text',subtype='plain',filename='hello.txt');mid=a.ingest('gmail','preview-new',msg.as_bytes())
+    url=f'/api/messages/{mid}/attachment/0?preview_page=1';assert TestClient(a.app).get(url).status_code==401
+    assert alice.get(url).json()['text']=='hello';assert any(r['actor']=='alice' and r['action']=='attachment_preview' for r in admin.get('/api/audit').json())
+    content={'provider':'outlook','recipient':'dest@example.org','subject':'preview','body':'body','reply':False};did=alice.post('/api/drafts',json=content,headers=H).json()['id'];path=f'/api/drafts/{did}'
+    f=alice.post(path+'/attachments',params={'revision':1,'name':'a.txt'},content=b'secret text',headers=H).json()['attachments'][0]
+    url=path+f'/versions/2/attachments/{f["id"]}?preview_page=1';assert admin.get(url).json()['text']=='secret text';assert TestClient(a.app).get(url).status_code==401
+    assert admin.get(path+f'/versions/1/attachments/{f["id"]}?preview_page=1').status_code==404
+    assert alice.post(path+f'/attachments/{f["id"]}/remove',json={'revision':2},headers=H).status_code==200
+    assert admin.get(url).json()['text']=='secret text'
+    with a.db() as c:c.execute('UPDATE draft_files SET data=? WHERE id=?',(b'changed',f['id']))
+    assert admin.get(url).status_code==409
+
+
+def test_outlook_raised_limit_and_remote_id_migration(clients,monkeypatch):
+    admin,alice,_=clients
+    assert a.of.LIMITS['outlook']==25*1024*1024
+    from mailcore import Client
+    import outlook_upload as up
+    calls=[]
+    def send_large(client,raw,on_draft):
+        assert len(parse(raw)['attachments'][0][2])>3*1024*1024;on_draft('remote-id');calls.append(1);return 'remote-id'
+    monkeypatch.setattr(up,'send_large',send_large);monkeypatch.setattr(a,'client',lambda p:(Client(p,{},lambda _:None),'outlook@example.org'))
+    did=alice.post('/api/drafts',json={'provider':'outlook','recipient':'dest@example.org','subject':'large','body':'body','reply':False},headers=H).json()['id'];path=f'/api/drafts/{did}'
+    r=alice.post(path+'/attachments',params={'revision':1,'name':'big.bin'},content=b'x'*(3*1024*1024+1),headers=H);assert r.status_code==200
+    assert alice.post(path+'/action',json={'action':'submit','revision':2},headers=H).status_code==200
+    assert admin.post(path+'/action',json={'action':'approve','revision':2},headers=H).status_code==200
+    sent=alice.post(path+'/send',json={'revision':2},headers=H).json();assert sent['status']=='accepted'
+    assert alice.post(path+'/send',json={'revision':2},headers=H).json()['id']==sent['id'] and len(calls)==1
+    assert next(o for o in alice.get('/api/outgoing').json() if o['id']==sent['id'])['remote_draft_id']=='remote-id'
+
+
+def test_office_preview_simplified_and_untrusted_xml():
+    import attachment_preview as p,zipfile,io
+    from fastapi import HTTPException
+    def pack(name,data):
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,'w') as z:z.writestr(name,data)
+        return b.getvalue()
+    doc=pack('word/document.xml','<w:document xmlns:w="urn:w"><w:p><w:r><w:t>测试文字</w:t></w:r></w:p></w:document>')
+    assert p.render('test.docx',doc,1)['text']=='测试文字'
+    x=pack('xl/worksheets/sheet1.xml','<worksheet><row><c r="A1" t="inlineStr"><is><t>cell</t></is></c></row></worksheet>')
+    assert 'A1: cell' in p.render('a.xlsx',x,1)['text']
+    ppt=pack('ppt/slides/slide1.xml','<slide><p><t>slide text</t></p></slide>')
+    assert 'slide text' in p.render('a.pptx',ppt,1)['text']
+    bad=pack('word/document.xml','<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>')
+    with pytest.raises(HTTPException) as e:p.render('a.docx',bad,1)
+    assert e.value.status_code==422
