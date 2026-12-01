@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
 import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
+import workflow, sys
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts REAL, user_id INTEGE
 CREATE TABLE IF NOT EXISTS outgoing(id INTEGER PRIMARY KEY, request_id TEXT UNIQUE, message_id INTEGER, user_id INTEGER, provider TEXT, recipient TEXT, subject TEXT, body TEXT, mid TEXT, status TEXT, error TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
+        workflow.schema(c,recover)
         # An interrupted send is ambiguous, never automatically retry it.
         if recover: c.execute("UPDATE outgoing SET status='unknown',error='进程在发送期间停止' WHERE status='sending'")
 def audit(c,u,mid,action,detail=''):
@@ -66,7 +68,12 @@ def ingest(provider,remote_id,raw):
                 c.execute('UPDATE messages SET sender=?,reply_to=?,subject=?,body=?,mid=?,stamp=?,fp=?,refs=? WHERE id=?',tuple(p[k] for k in ('sender','reply_to','subject','body','mid','stamp','fp','refs'))+(mid,))
         else:
             mid=c.execute('INSERT INTO messages(sender,reply_to,subject,body,mid,stamp,fp,refs) VALUES(?,?,?,?,?,?,?,?)',tuple(p[k] for k in ('sender','reply_to','subject','body','mid','stamp','fp','refs'))).lastrowid
-        c.execute('INSERT INTO sources VALUES(?,?,?,?)',(provider,remote_id,mid,raw)); audit(c,None,mid,'merge' if match else 'receive',provider); return mid
+        c.execute('INSERT INTO sources VALUES(?,?,?,?)',(provider,remote_id,mid,raw)); audit(c,None,mid,'merge' if match else 'receive',provider)
+        if not match and workflow.ai_mode()=='auto':
+            try:workflow.ai_config()
+            except ValueError:pass
+            else:workflow.enqueue(c,mid,p['fp'])
+        return mid
 
 def save_token(p,t):
     with db() as c: c.execute('UPDATE accounts SET token=? WHERE provider=?',(FERNET.encrypt(json.dumps(t).encode()),p))
@@ -91,6 +98,7 @@ def worker(p):
 @asynccontextmanager
 async def lifespan(app):
     init(recover=True); STOP.clear(); threads=[threading.Thread(target=worker,args=(p,),daemon=True) for p in PROVIDERS]
+    if workflow.ai_mode() in ('manual','auto'):threads.append(threading.Thread(target=workflow.worker,args=(sys.modules[__name__],),daemon=True))
     for t in threads:t.start()
     yield
     STOP.set()
@@ -231,7 +239,7 @@ def action(mid:int,v:Act,u=Depends(user)):
         else:raise HTTPException(400,'未知操作')
         audit(c,u,mid,a,v.note if a=='note' else str(v.target or '') if a=='assign' else '')
     return {'ok':True}
-class Send(BaseModel):request_id:str=Field(min_length=16,max_length=80);message_id:int|None=None;provider:str='gmail';recipient:str=Field(min_length=3,max_length=1000);subject:str=Field(max_length=998);body:str=Field(max_length=200000);reply:bool=True
+class Send(BaseModel):request_id:str=Field(min_length=16,max_length=80);message_id:int|None=None;provider:str='gmail';recipient:str=Field(min_length=3,max_length=1000);subject:str=Field(max_length=998);body:str=Field(max_length=200000);reply:bool=True;draft_id:int|None=None;draft_revision:int|None=None
 @app.post('/api/send')
 def send(v:Send,u=Depends(user)):
     p=v.provider
@@ -247,13 +255,14 @@ def send(v:Send,u=Depends(user)):
             if existing:
                 if existing['user_id']!=u['id']:raise HTTPException(409,'请求编号冲突')
                 return {'id':existing['id'],'status':existing['status']}
+            draft=workflow.reserve(c,sys.modules[__name__],u,v)
             m=getmsg(c,v.message_id) if v.message_id is not None else None
             if m:
                 if m['status']!='open' or m['owner']!=u['id']:raise HTTPException(409,'请先领取待处理邮件')
                 if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','accepted')",(v.message_id,)).fetchone():raise HTTPException(409,'已经发件或结果未确认；请核对后由主管重新开启')
             try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None)
             except ValueError:raise HTTPException(400,'邮件格式无效')
-            oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient)
+            oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid)
         try:
             cl.send(raw); state='accepted'; error=''
         except Exception as e:
@@ -280,6 +289,7 @@ def resolve(oid:int,v:Resolve,u=Depends(user)):
 def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
+workflow.install(sys.modules[__name__])
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('command',choices=['init-admin']);parser.add_argument('name');a=parser.parse_args();init();s=getpass.getpass('Password (at least 12 characters): ')
     if s!=getpass.getpass('Confirm password: '):raise SystemExit('Passwords differ')
