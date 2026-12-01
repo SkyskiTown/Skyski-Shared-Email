@@ -1,21 +1,11 @@
-Shared Inbox v0.8.0
+Skyski 协作邮件中心 v0.9.0
 
-测试环境：Linux，Python 3.13.5，Node.js 22.16.0，LibreOffice。
+Python 原有功能回归测试：38 passed in 25.14s（pytest -q）。后端 Python 源文件未修改。
+JavaScript 原有功能回归测试：10/10 passed（node --test tests/autosave.test.cjs）。
+JavaScript 语法检查：app.js、layout.js 通过。
 
-Python: 38 passed in 23.96s（pytest -q）。原有全部 Python 测试通过，并扩展已有 Outlook 续传及进度接口测试：每轮续传任务标识变更、旧版检查点兼容、已确认字节数及上传会话地址不泄露。
+真实 Chromium 渲染与模拟接口交互测试：通过（python tests/ui_preview.py）。
+测试使用实际新版 HTML、CSS 和 JavaScript，在浏览器内注入模拟 fetch 响应，不访问真实服务。验证首次登录列表默认展开、附件默认折叠；打开邮件时列表自动折叠且正文可见；展开附件后显示正确的文件与数量；附件预览弹窗；列表与附件独立切换；切换邮件后恢复折叠并清除旧附件；搜索展开列表；草稿读取、编辑及附件管理；AI 分类、规则页面导航；390 x 844 手机尺寸下列表和附件切换。生成 1440 x 900 的收件箱、阅读和附件展开截图。
+原始透明背景 Skyski 图标：与用户确认的 PNG 逐字节相同。
 
-JavaScript: 10 passed（node --test tests/autosave.test.cjs）。原有 4 项回归测试及新增 6 项测试：
-1. 已确认新增字节、续传基线、重复确认及剩余时间。
-2. 无进展、恢复、重试、回退、任务变更、无效或空文件数据。
-3. 速度单位、时间格式与极低速度显示。
-4. 浏览器分片上传速度、完整性校验和完成状态。
-5. Outlook 上传、暂停、最终提交、结果不明、不可测 MIME 状态显示。
-6. Outlook 查询失败后清除旧速度、重连重新采样、完成后停止轮询。
-
-Python 编译语法检查及 JavaScript 语法检查通过。
-
-真实 Chromium 端到端测试：本次重新运行 tests/browser_smoke.py，访问本机 HTTP 地址时被 net::ERR_BLOCKED_BY_ADMINISTRATOR 拦截，未到达登录或上传操作，未通过实际网页验证。
-
-真实 Gmail / Outlook / AI 接口联调、Windows 实机部署和 Docker 构建运行均未执行。速度基于已确认的字节采样，不是原始网络带宽。Outlook 进度测试使用模拟接口和持久化检查点。Office 版式仍受 LibreOffice 兼容性限制。
-
-版本属性：开发预览版。建议使用测试邮箱完成真实环境验证后再用于生产。
+限制：真实本机 HTTP 端到端测试未执行成功验证，前版本受到 Chromium 环境策略拦截；本次使用内存加载页面和模拟接口测试，不等同于实际 HTTP 联调。真实 Gmail、Outlook、AI 收发和 Windows 实机、Docker 构建运行未执行。仍为开发预览版。

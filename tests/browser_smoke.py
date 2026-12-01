@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             page.reload();expect(page.locator('#compose')).to_be_visible();page.get_by_role('button',name='草稿箱',exact=True).click();page.get_by_role('button',name='浏览器自动保存',exact=False).click();page.get_by_role('button',name='编辑',exact=True).click()
             expect(page.get_by_role('heading',name='未完成附件上传')).to_be_visible();page.get_by_label('选择原始文件 resume.bin').set_input_files(file)
             expect(page.locator('#detail [role=status]')).to_contain_text('附件已保存',timeout=15000)
-            expect(page.get_by_role('link',name='resume.bin',exact=True)).to_be_visible()
+            page.get_by_role('button',name='查看 / 管理附件',exact=True).click();expect(page.get_by_role('link',name='resume.bin',exact=True)).to_be_visible()
             page.get_by_label('正文',exact=True).fill('提交前内容');page.get_by_role('button',name='保存并提交审核',exact=True).click();expect(page.locator('#detail')).to_contain_text('待审核');expect(page.locator('#detail pre').first).to_have_text('提交前内容')
             assert not errors,errors
             browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush and browser upload resume passed')
