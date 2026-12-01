@@ -1,4 +1,4 @@
-Skyski Shared Email v0.9.0
+Skyski Shared Email v0.9.1
 
 Development preview; not a verified production release.
 
@@ -17,6 +17,7 @@ Version history
 - v0.7.0: Preview cache, upload progress and resumable browser uploads.
 - v0.8.0: Upload speed and estimated remaining time.
 - v0.9.0: Skyski user interface.
+- v0.9.1: Simplified navigation and inbox filters.
 
 Deployment
 

@@ -1,11 +1,8 @@
-Skyski 协作邮件中心 v0.9.0
+Skyski 协作邮件中心 v0.9.1
 
-Python 原有功能回归测试：38 passed in 25.14s（pytest -q）。后端 Python 源文件未修改。
-JavaScript 原有功能回归测试：10/10 passed（node --test tests/autosave.test.cjs）。
-JavaScript 语法检查：app.js、layout.js 通过。
-
-真实 Chromium 渲染与模拟接口交互测试：通过（python tests/ui_preview.py）。
-测试使用实际新版 HTML、CSS 和 JavaScript，在浏览器内注入模拟 fetch 响应，不访问真实服务。验证首次登录列表默认展开、附件默认折叠；打开邮件时列表自动折叠且正文可见；展开附件后显示正确的文件与数量；附件预览弹窗；列表与附件独立切换；切换邮件后恢复折叠并清除旧附件；搜索展开列表；草稿读取、编辑及附件管理；AI 分类、规则页面导航；390 x 844 手机尺寸下列表和附件切换。生成 1440 x 900 的收件箱、阅读和附件展开截图。
-原始透明背景 Skyski 图标：与用户确认的 PNG 逐字节相同。
-
-限制：真实本机 HTTP 端到端测试未执行成功验证，前版本受到 Chromium 环境策略拦截；本次使用内存加载页面和模拟接口测试，不等同于实际 HTTP 联调。真实 Gmail、Outlook、AI 收发和 Windows 实机、Docker 构建运行未执行。仍为开发预览版。
+Python 回归：38 passed in 25.24s (pytest -q)
+JavaScript 回归：10/10 (node --test tests/autosave.test.cjs)
+JavaScript app.js 语法检查：通过。
+Chromium 实际 HTML/CSS/JS、模拟 API 交互测试：通过。验证七项收件箱筛选、主导航高亮、管理员设置内原有分类与规则入口、列表及附件折叠、草稿和手机适配。
+后端源代码、数据库表、依赖、原有顶部颜色及图标保持不变。
+真实邮箱、真实 HTTP 联调、Windows 实机和 Docker 构建运行未测试。
