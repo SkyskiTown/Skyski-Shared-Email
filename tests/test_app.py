@@ -698,3 +698,33 @@ def test_progress_endpoint_confirmed_totals_and_no_secret(clients):
     assert alice.get(url).json()['transfer_id'] is None
     with a.db() as c:c.execute('DELETE FROM outlook_upload_jobs WHERE oid=?',(oid,));c.execute("UPDATE outgoing SET status='accepted' WHERE id=?",(oid,))
     assert alice.get(url).json()['uploaded_bytes']==30
+
+
+def test_archive_only_and_legacy_migration(clients):
+    admin,alice,bob=clients
+    mid=a.ingest('gmail','archive-only',raw(mid='<archive-only@sample.org>',att=b'preserve-me'))
+    for cli in (admin,alice,bob):
+        for act in ('trash','delete','purge'):
+            assert cli.post(f'/api/messages/{mid}/action',json={'action':act},headers=H).status_code==400
+        assert cli.delete(f'/api/messages/{mid}',headers=H).status_code in (404,405)
+        assert cli.get('/api/messages?status=trash').status_code==400
+    assert alice.post(f'/api/messages/{mid}/action',json={'action':'claim'},headers=H).status_code==200
+    assert bob.post(f'/api/messages/{mid}/action',json={'action':'archive'},headers=H).status_code==403
+    assert alice.post(f'/api/messages/{mid}/action',json={'action':'archive'},headers=H).status_code==200
+    assert any(r['id']==mid for r in alice.get('/api/messages?status=archived').json())
+    assert any(r['id']==mid for r in alice.get('/api/messages?status=all').json())
+    assert not any(r['id']==mid for r in alice.get('/api/messages?status=open').json())
+    assert alice.get(f'/api/messages/{mid}/attachment/0').content==b'preserve-me'
+    assert alice.post(f'/api/messages/{mid}/action',json={'action':'restore'},headers=H).status_code==200
+    assert alice.get(f'/api/messages/{mid}').json()['status']=='open'
+    with a.db() as c:
+        c.execute("UPDATE messages SET status='trash' WHERE id=?",(mid,))
+        a.audit(c,None,mid,'trash','legacy history')
+        source=c.execute('SELECT raw FROM sources WHERE message_id=?',(mid,)).fetchone()[0]
+    a.init();a.init()
+    d=alice.get(f'/api/messages/{mid}').json()
+    assert d['status']=='archived' and d['owner']==alice.get('/api/me').json()['id']
+    assert any(r['action']=='trash' for r in d['audit'])
+    assert sum(r['action']=='legacy_trash_archive' for r in d['audit'])==1
+    with a.db() as c:assert c.execute('SELECT raw FROM sources WHERE message_id=?',(mid,)).fetchone()[0]==source
+    assert alice.get(f'/api/messages/{mid}/attachment/0').content==b'preserve-me'

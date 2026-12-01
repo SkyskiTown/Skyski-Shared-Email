@@ -1,4 +1,4 @@
-# Skyski Shared Email v0.9.1
+# Skyski Shared Email v0.9.2
 
 Development preview; not a verified production release.
 
@@ -18,6 +18,7 @@ Validate live Gmail and Outlook integration and real Windows/Docker deployments.
 - v0.8.0: Upload speed and estimated remaining time.
 - v0.9.0: Skyski user interface.
 - v0.9.1: Simplified navigation and inbox filters.
+- v0.9.2: Remove email deletion; retain archiving.
 
 ## Deployment
 

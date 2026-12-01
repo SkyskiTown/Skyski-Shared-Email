@@ -1,8 +1,9 @@
-Skyski 协作邮件中心 v0.9.1
+Skyski 协作邮件中心 v0.9.2
 
-Python 回归：38 passed in 25.24s (pytest -q)
-JavaScript 回归：10/10 (node --test tests/autosave.test.cjs)
-JavaScript app.js 语法检查：通过。
-Chromium 实际 HTML/CSS/JS、模拟 API 交互测试：通过。验证七项收件箱筛选、主导航高亮、管理员设置内原有分类与规则入口、列表及附件折叠、草稿和手机适配。
-后端源代码、数据库表、依赖、原有顶部颜色及图标保持不变。
-真实邮箱、真实 HTTP 联调、Windows 实机和 Docker 构建运行未测试。
+Python 回归及新增归档保护测试：39 passed in 24.75s (python -m pytest -q)。
+JavaScript 回归：10/10 (node --test tests/autosave.test.cjs)。
+JavaScript app.js、layout.js 语法检查：通过。
+Chromium 实际 HTML/CSS/JS、模拟 API 交互测试：通过，验证六项收件箱筛选、无删除按钮、归档/取消归档、原有布局和移动端交互。
+新增后端测试验证普通用户及管理员拒绝删除请求、权限保护、归档及恢复、原附件不变、旧版垃圾箱迁移及审计记录保留。
+未修改数据库结构；启动时迁移旧版 trash 状态。归档仅作用于本地系统，不修改原始邮箱。内部未发送的临时 Outlook 草稿和缓存清理机制仍保留。
+真实 Gmail、Outlook、AI 接口，真实 HTTP 联调，Windows 实机及 Docker 构建运行尚未测试。

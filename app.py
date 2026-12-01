@@ -51,6 +51,11 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
         ar.schema(c)
         ru.schema(c,recover)
         bu.schema(c);bu.cleanup(c)
+        # Preserve old trash contents and audit history; archive instead of deleting.
+        legacy=c.execute("SELECT id FROM messages WHERE status='trash'").fetchall()
+        for row in legacy:
+            c.execute("UPDATE messages SET status='archived' WHERE id=?",(row['id'],))
+            audit(c,None,row['id'],'legacy_trash_archive','旧版垃圾箱邮件自动迁入归档')
         # An interrupted send is ambiguous, never automatically retry it.
         if recover: c.execute("UPDATE outgoing SET status='unknown',error='进程在发送期间停止' WHERE status='sending'")
 def audit(c,u,mid,action,detail=''):
@@ -207,7 +212,7 @@ def trigger_sync(u=Depends(user)):
     return {'ok':True}
 @app.get('/api/messages')
 def messages(status:str='open',q:str='',u=Depends(user)):
-    if status not in ('open','done','archived','trash','mine','all'):raise HTTPException(400,'状态无效')
+    if status not in ('open','done','archived','mine','all'):raise HTTPException(400,'状态无效')
     with db() as c:
         sql='''SELECT m.id,m.sender,m.subject,m.stamp,m.status,m.owner,u.name owner_name,(SELECT group_concat(tag,'、') FROM message_tags WHERE message_id=m.id) tags,(SELECT priority FROM message_priority WHERE message_id=m.id) rule_priority,(SELECT group_concat(DISTINCT provider) FROM sources WHERE message_id=m.id) providers,(SELECT count(*) FROM sources WHERE message_id=m.id) copies,EXISTS(SELECT 1 FROM seen WHERE user_id=? AND message_id=m.id) seen FROM messages m LEFT JOIN users u ON u.id=m.owner WHERE (m.subject LIKE ? OR m.sender LIKE ? OR m.body LIKE ? OR EXISTS(SELECT 1 FROM message_tags WHERE message_id=m.id AND tag LIKE ?))'''; args=[u['id']]+['%'+q+'%']*4
         if status=='mine':sql+=' AND m.owner=? AND m.status=\'open\'';args.append(u['id'])
@@ -251,11 +256,11 @@ def action(mid:int,v:Act,u=Depends(user)):
             c.execute('UPDATE messages SET owner=? WHERE id=?',(v.target,mid))
         elif a=='note':
             if not v.note.strip():raise HTTPException(400,'请输入留言')
-        elif a in ('done','archive','trash','restore','release'):
+        elif a in ('done','archive','restore','release'):
             if owner not in (None,u['id']) and not manager:raise HTTPException(403,'其他用户正在处理')
             if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','upload_paused')",(mid,)).fetchone():raise HTTPException(409,'存在未确认的发件记录')
             if a=='release':c.execute('UPDATE messages SET owner=NULL WHERE id=?',(mid,))
-            else:c.execute('UPDATE messages SET status=? WHERE id=?',({'done':'done','archive':'archived','trash':'trash','restore':'open'}[a],mid))
+            else:c.execute('UPDATE messages SET status=? WHERE id=?',({'done':'done','archive':'archived','restore':'open'}[a],mid))
         else:raise HTTPException(400,'未知操作')
         audit(c,u,mid,a,v.note if a=='note' else str(v.target or '') if a=='assign' else '')
     return {'ok':True}
