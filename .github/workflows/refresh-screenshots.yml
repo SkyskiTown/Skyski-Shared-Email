@@ -1,0 +1,68 @@
+name: Refresh actual application screenshots
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/refresh-screenshots.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: skyski-screenshot-refresh
+  cancel-in-progress: false
+jobs:
+  capture-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser test dependencies
+        run: |
+          python -m pip install -r requirements-test.txt playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk libreoffice-writer libreoffice-calc libreoffice-impress
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Regression and actual browser capture
+        run: |
+          python -m pytest -q
+          node --test tests/autosave.test.cjs
+          rm -f docs/screenshots/*.png
+          python scripts/refresh_screenshots.py
+      - name: Rebuild and validate both platform archives
+        run: |
+          git add docs README*.md README*.txt TEST-REPORT.txt
+          python scripts/build_packages.py
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+          root=Path('.')
+          for p in sorted((root/'packages').glob('*.zip')):
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  assert z.read('static/skyski.png')==(root/'static/skyski.png').read_bytes()
+                  assert z.read('static/style.css')==(root/'static/style.css').read_bytes()
+                  for f in (root/'docs').rglob('*.png'):
+                      assert z.read(f.as_posix())==f.read_bytes(),f
+                  assert len([n for n in z.namelist() if n.startswith('docs/screenshots/') and n.endswith('.png')])==24
+              print('PASS',p)
+          PY
+      - name: Commit screenshots and fast-forward main after successful verification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch origin main develop
+          test "$(git rev-parse origin/develop)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "6c3f31eab9f28f3e7f85e34a22bd3caf73b68d7a"
+          git merge-base --is-ancestor origin/main HEAD
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs README*.md README*.txt TEST-REPORT.txt packages
+          git commit -m "Refresh all 24 actual screenshots and rebuild platform packages"
+          git push --atomic origin HEAD:refs/heads/develop HEAD:refs/heads/main
