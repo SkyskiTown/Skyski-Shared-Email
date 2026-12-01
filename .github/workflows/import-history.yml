@@ -1,0 +1,26 @@
+name: Publish original version history
+on:
+  push:
+    branches: [history-import]
+    paths:
+      - '.github/workflows/import-history.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: skyski-history-import
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out private import branch
+        uses: actions/checkout@v4
+        with:
+          ref: history-import
+          fetch-depth: 0
+      - name: Publish and verify each version with five-minute intervals
+        env:
+          IMPORT_INTERVAL_SECONDS: '300'
+        run: bash import-history.sh
