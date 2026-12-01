@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as data:
         time.sleep(.05)
     assert server.started
     with sync_playwright() as p:
-        browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--no-proxy-server']);page=browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1,locale='zh-CN',timezone_id='Asia/Shanghai');errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--no-proxy-server']);page=browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1,locale='zh-CN',timezone_id='Asia/Shanghai');errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         base='http://localhost:8765'; mode='HTTP real server';client=None
         try:
             page.goto(base,timeout=5000);expect(page.locator('#username')).to_be_visible(timeout=2000)
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.4">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.4-icon1">','<style>'+ (static/'style.css').read_text()+'</style>')
             html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/app.js?v=0.9.4" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
             html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
