@@ -2,6 +2,7 @@
 import json, os, time, re, secrets, threading, hashlib
 import automation_rules as ar
 import outgoing_files as of
+import stationery
 from urllib.parse import urlsplit
 from email.utils import getaddresses
 import requests
@@ -17,6 +18,8 @@ CREATE TABLE IF NOT EXISTS ai_jobs(message_id INTEGER PRIMARY KEY REFERENCES mes
 CREATE TABLE IF NOT EXISTS workflow_events(id INTEGER PRIMARY KEY, draft_id INTEGER REFERENCES drafts(id), actor TEXT, action TEXT, detail TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS drafts_message ON drafts(message_id,state);
 ''')
+    for table in ("drafts","draft_versions","outgoing"):
+        if "stationery" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:c.execute(f"ALTER TABLE {table} ADD COLUMN stationery TEXT NOT NULL DEFAULT ''")
     of.schema(c)
     if recover: c.execute("UPDATE ai_jobs SET state='error',error='上次运行中断，请人工重试',updated=? WHERE state='running'",(time.time(),))
 
@@ -39,6 +42,7 @@ class Content(BaseModel):
     subject:str=Field(default='',max_length=998)
     body:str=Field(default='',max_length=200000)
     reply:bool=True
+    stationery:str=Field(default="",max_length=550000)
 class Create(Content): client_key:str|None=Field(default=None,pattern=r"^[a-zA-Z0-9_-]{16,100}$")
 class Edit(Create): revision:int=Field(ge=1)
 class Action(BaseModel): revision:int=Field(ge=1); action:str; note:str=Field(default='',max_length=4000)
@@ -55,11 +59,11 @@ def record(c,a,u,d,action,detail=''):
     else: c.execute('INSERT INTO audit(ts,actor,message_id,action,detail) VALUES(?,?,?,?,?)',(time.time(),actor,d['message_id'],action,'草稿 #'+str(d['id'])+' '+detail))
 
 def snapshot(c,d,actor):
-    c.execute('INSERT INTO draft_versions VALUES(?,?,?,?,?,?,?,?,?)',(d['id'],d['revision'],actor,time.time(),d['provider'],d['recipient'],d['subject'],d['body'],d['reply']))
+    c.execute('INSERT INTO draft_versions(draft_id,revision,actor,ts,provider,recipient,subject,body,reply,stationery) VALUES(?,?,?,?,?,?,?,?,?,?)',(d['id'],d['revision'],actor,time.time(),d['provider'],d['recipient'],d['subject'],d['body'],d['reply'],d['stationery']))
     of.inherit(c,d)
 
 def insert(c,a,u,v,origin='human'):
-    did=c.execute('INSERT INTO drafts(message_id,owner,origin,provider,recipient,subject,body,reply,updated) VALUES(?,?,?,?,?,?,?,?,?)',(v.message_id,u['id'] if u else None,origin,v.provider,v.recipient,v.subject,v.body,int(v.reply),time.time())).lastrowid
+    did=c.execute('INSERT INTO drafts(message_id,owner,origin,provider,recipient,subject,body,reply,updated,stationery) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.message_id,u['id'] if u else None,origin,v.provider,v.recipient,v.subject,v.body,int(v.reply),time.time(),v.stationery)).lastrowid
     d=getdraft(c,did); snapshot(c,d,u['name'] if u else 'AI');record(c,a,u,d,'draft_create');return did
 
 def owns_message(c,a,u,mid):
@@ -71,6 +75,7 @@ def check_revision(d,revision):
     if d['revision']!=revision: raise HTTPException(409,'草稿已更新，请重新打开')
 
 def validate_content(v):
+    v.stationery=stationery.normalize(v.stationery)
     if v.provider not in ('gmail','outlook') or any(x in v.subject+v.recipient for x in '\r\n'):raise HTTPException(400,'邮件参数无效')
 
 def reserve(c,a,u,v):
@@ -80,7 +85,7 @@ def reserve(c,a,u,v):
         return None
     d=getdraft(c,v.draft_id);check_revision(d,v.draft_revision)
     if d['state']!='approved' or d['owner']!=u['id'] or d['reviewer'] is None or d['reviewer']==u['id']:raise HTTPException(409,'草稿未审核通过或不属于当前用户')
-    if any(d[k]!=getattr(v,k) for k in ('message_id','provider','recipient','subject','body','reply')):raise HTTPException(409,'发送内容与审核版本不一致')
+    if any(d[k]!=getattr(v,k) for k in ('message_id','provider','recipient','subject','body','reply','stationery')):raise HTTPException(409,'发送内容与审核版本不一致')
     return d
 
 def dispatched(c,a,u,d,oid):
@@ -197,8 +202,8 @@ def install(a):
             if d['message_id']!=v.message_id:raise HTTPException(400,'不可更改关联邮件')
             owns_message(c,a,u,d['message_id'])
             of.check_limits(v.provider,of.metadata(c,did,d['revision']))
-            if any(d[k]!=getattr(v,k) for k in ('provider','recipient','subject','body','reply')):
-                c.execute("UPDATE drafts SET provider=?,recipient=?,subject=?,body=?,reply=?,revision=revision+1,state='editing',reviewer=NULL,review_note='',updated=? WHERE id=?",(v.provider,v.recipient,v.subject,v.body,int(v.reply),time.time(),did));d=getdraft(c,did);snapshot(c,d,u['name']);record(c,a,u,d,'draft_edit',f'版本 {d["revision"]}')
+            if any(d[k]!=getattr(v,k) for k in ('provider','recipient','subject','body','reply','stationery')):
+                c.execute("UPDATE drafts SET provider=?,recipient=?,subject=?,body=?,reply=?,stationery=?,revision=revision+1,state='editing',reviewer=NULL,review_note='',updated=? WHERE id=?",(v.provider,v.recipient,v.subject,v.body,int(v.reply),v.stationery,time.time(),did));d=getdraft(c,did);snapshot(c,d,u['name']);record(c,a,u,d,'draft_edit',f'版本 {d["revision"]}')
             if v.client_key:c.execute('INSERT INTO draft_edit_keys VALUES(?,?,?,?,?)',(u['id'],did,v.client_key,d['revision'],fp))
             return {'revision':d['revision']}
     @app.post('/api/drafts/{did}/action')
@@ -235,7 +240,7 @@ def install(a):
             if d['state']=='dispatched':
                 o=c.execute('SELECT id,status,error FROM outgoing WHERE id=?',(d['outgoing_id'],)).fetchone();return dict(o)
             if d['state']!='approved':raise HTTPException(409,'请先完成审核')
-            p={k:d[k] for k in ('message_id','provider','recipient','subject','body','reply')}
+            p={k:d[k] for k in ('message_id','provider','recipient','subject','body','reply','stationery')}
         return a.send(a.Send(**p,request_id=f'draft-{did}-{v.revision}-approved-send',draft_id=did,draft_revision=v.revision),u)
     @app.get('/api/messages/{mid}/ai')
     def ai_detail(mid:int,u=Depends(a.user)):

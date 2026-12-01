@@ -10,3 +10,5 @@ Chromium 实际 HTML/CSS/JS、模拟 API 交互测试：通过，验证六项收
 
 
 v0.9.3: CSS from approved brighter trial; see docs/theme-render-log.txt for trial verification. Version labels updated for archival packaging; full regression not rerun during archiving.
+
+v0.9.4: 41 Python tests passed; 10 JavaScript tests passed. Chromium header growth/shrink, draft persistence, reply and stationery smoke tests passed via HTTP test bridge. Real email delivery not tested.

@@ -12,6 +12,8 @@ import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
 import workflow, automation_rules as ar, outgoing_files as of, sys
 import attachment_preview as preview
+import mail_templates
+import stationery
 import resume_upload as ru
 import browser_upload as bu, preview_cache as pc
 from outlook_upload import needs_upload
@@ -48,6 +50,7 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
         if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
         workflow.schema(c,recover)
+        mail_templates.schema(c)
         ar.schema(c)
         ru.schema(c,recover)
         bu.schema(c);bu.cleanup(c)
@@ -264,9 +267,10 @@ def action(mid:int,v:Act,u=Depends(user)):
         else:raise HTTPException(400,'未知操作')
         audit(c,u,mid,a,v.note if a=='note' else str(v.target or '') if a=='assign' else '')
     return {'ok':True}
-class Send(BaseModel):request_id:str=Field(min_length=16,max_length=80);message_id:int|None=None;provider:str='gmail';recipient:str=Field(min_length=3,max_length=1000);subject:str=Field(max_length=998);body:str=Field(max_length=200000);reply:bool=True;draft_id:int|None=None;draft_revision:int|None=None
+class Send(BaseModel):request_id:str=Field(min_length=16,max_length=80);message_id:int|None=None;provider:str='gmail';recipient:str=Field(min_length=3,max_length=1000);subject:str=Field(max_length=998);body:str=Field(max_length=200000);reply:bool=True;draft_id:int|None=None;draft_revision:int|None=None;stationery:str=Field(default="",max_length=550000)
 @app.post('/api/send')
 def send(v:Send,u=Depends(user)):
+    v.stationery=stationery.normalize(v.stationery)
     p=v.provider
     if p not in PROVIDERS or any(x in v.recipient+v.subject for x in '\r\n'):raise HTTPException(400,'发件参数无效')
     addresses=getaddresses([v.recipient]);
@@ -287,11 +291,11 @@ def send(v:Send,u=Depends(user)):
             if m:
                 if m['status']!='open' or m['owner']!=u['id']:raise HTTPException(409,'请先领取待处理邮件')
                 if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','accepted','upload_paused')",(v.message_id,)).fetchone():raise HTTPException(409,'已经发件或结果未确认；请核对后由主管重新开启')
-            try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None,of.for_send(c,draft))
+            try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None,of.for_send(c,draft),stationery=v.stationery)
             except ValueError:raise HTTPException(400,'邮件格式无效')
             # Limit the actual encoded request before committing a send reservation.
             if p=='gmail' and len(raw)>35_000_000:raise HTTPException(413,'编码后的邮件超过当前发送方式的大小限制')
-            oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid);of.link_sent(c,draft,oid)
+            oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts,stationery) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time(),v.stationery)).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid);of.link_sent(c,draft,oid)
             resumable=p=='outlook' and isinstance(cl,Client) and needs_upload(raw)
             if resumable:ru.create(c,sys.modules[__name__],oid,addr,raw)
         def remote_draft(rid):
@@ -395,6 +399,7 @@ def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
 workflow.install(sys.modules[__name__])
+mail_templates.install(sys.modules[__name__])
 of.install(sys.modules[__name__],workflow)
 ar.install(sys.modules[__name__])
 if __name__=='__main__':

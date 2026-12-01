@@ -76,7 +76,7 @@ def send(client,raw,journal,on_draft=None):
             skeleton=EmailMessage(policy=policy.SMTP)
             for k,v in msg.items():
                 if k.lower()!='mime-version' and not k.lower().startswith('content-'):skeleton[k]=str(v)
-            skeleton.set_content(plain.get_content());encoded=base64.b64encode(skeleton.as_bytes())
+            skeleton.set_content(plain.get_content());__import__("stationery").copy_rich_body(msg,skeleton);encoded=base64.b64encode(skeleton.as_bytes())
             if len(encoded)>up.MIME_LIMIT:raise Paused('正文超过 Outlook 草稿限制')
             j['phase']='create';journal.save(j)
             remote=client.call('POST','/messages',data=encoded,headers={'Content-Type':'text/plain'}).json().get('id')

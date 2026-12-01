@@ -1,4 +1,7 @@
-# Skyski Shared Email v0.9.3
+# Skyski Shared Email v0.9.4
+
+v0.9.4: Personal/shared mail templates and HTML stationery, with embedded images and fallback text. Recipient and subject fields in the editor expand and shrink as text wraps; wrapping never adds line breaks to the sent headers. Existing review and autosave rules remain in force.
+
 
 Development preview; not a verified production release.
 

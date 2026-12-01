@@ -61,6 +61,7 @@ def send_large(client,raw,on_draft=None):
     for k,v in msg.items():
         if k.lower()!='mime-version' and not k.lower().startswith('content-'):skeleton[k]=str(v)
     skeleton.set_content(plain.get_content())
+    __import__("stationery").copy_rich_body(msg,skeleton)
     encoded=base64.b64encode(skeleton.as_bytes())
     if len(encoded)>MIME_LIMIT:raise ProviderError('Outlook 正文超过草稿接口限制')
     remote=None;final_started=False

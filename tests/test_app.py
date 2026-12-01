@@ -728,3 +728,59 @@ def test_archive_only_and_legacy_migration(clients):
     assert sum(r['action']=='legacy_trash_archive' for r in d['audit'])==1
     with a.db() as c:assert c.execute('SELECT raw FROM sources WHERE message_id=?',(mid,)).fetchone()[0]==source
     assert alice.get(f'/api/messages/{mid}/attachment/0').content==b'preserve-me'
+
+def test_template_permissions_revision_and_audit(clients):
+    admin,alice,bob=clients
+    data=dict(name='收件确认',subject='收到资料',body='您好，已收到资料。',kind='reply',scope='personal')
+    t=alice.post('/api/templates',json=data,headers=H).json();tid=t['id'];path=f'/api/templates/{tid}'
+    assert t['editable'] and t['revision']==1
+    assert not any(r['id']==tid for r in bob.get('/api/templates').json())
+    assert bob.post(path+'/select',json={'revision':1},headers=H).status_code==404
+    assert alice.post('/api/templates',json={**data,'scope':'shared'},headers=H).status_code==403
+    shared=admin.post('/api/templates',json={**data,'scope':'shared'},headers=H).json();sp=f'/api/templates/{shared["id"]}'
+    assert any(r['id']==shared['id'] and not r['editable'] for r in bob.get('/api/templates').json())
+    assert bob.put(sp,json={**data,'scope':'shared','revision':1},headers=H).status_code==403
+    assert bob.post(sp+'/disable',json={'revision':1},headers=H).status_code==403
+    assert bob.post(sp+'/select',json={'revision':1},headers=H).json()['body']==data['body']
+    assert alice.put(path,json={**data,'body':'新版本','revision':1},headers=H).json()['revision']==2
+    assert alice.post(path+'/select',json={'revision':1},headers=H).status_code==409
+    assert alice.post(path+'/disable',json={'revision':2},headers=H).status_code==200
+    assert alice.post(path+'/select',json={'revision':3},headers=H).status_code==404
+    assert any(r['actor']=='bob' and r['action']=='template_select' for r in admin.get('/api/audit').json())
+    assert alice.post('/api/templates',json={**data,'subject':'bad\nheader'},headers=H).status_code==400
+
+def test_stationery_mime_and_review(clients,monkeypatch):
+    import stationery,json,io,base64
+    from PIL import Image
+    from email import policy
+    from email.parser import BytesParser
+    from outlook_upload import needs_upload
+    admin,alice,bob=clients;sent=[]
+    class Fake:
+        def send(self,raw):sent.append(raw)
+    monkeypatch.setattr(a,'client',lambda p:(Fake(),p+'@example.org'))
+    monkeypatch.setenv('REQUIRE_REVIEW','true')
+    img=io.BytesIO();Image.new('RGB',(30,30),'#bacede').save(img,format='PNG');pic=img.getvalue()
+    design=json.dumps({'background_image':'data:image/png;base64,'+base64.b64encode(pic).decode(),'header':'Project <test>','footer':'Team'})
+    config=dict(name='信纸测试',body='Hello <script>',scope='personal',stationery=design)
+    t=alice.post('/api/templates',json=config,headers=H);assert t.status_code==200,t.text
+    assert alice.post('/api/templates',json={**config,'stationery':json.dumps({'background_image':'https://example.com/image.png'})},headers=H).status_code==400
+    assert alice.post('/api/templates',json={**config,'stationery':json.dumps({'color':'red; background:url(https://example.com)'})},headers=H).status_code==400
+    content=dict(recipient='x@example.org',subject='Rich mail',body=config['body'],stationery=t.json()['stationery'])
+    r=alice.post('/api/drafts',json=content,headers=H);assert r.status_code==200,r.text
+    path='/api/drafts/'+str(r.json()['id'])
+    def action(cli,act,rev):return cli.post(path+'/action',json={'action':act,'revision':rev},headers=H)
+    assert action(alice,'submit',1).status_code==200
+    assert action(admin,'approve',1).status_code==200
+    changed=json.loads(content['stationery']);changed['accent']='#123456'
+    r=alice.put(path,json={**content,'revision':1,'stationery':json.dumps(changed)},headers=H);assert r.json()['revision']==2,r.text
+    assert alice.post(path+'/send',json={'revision':2},headers=H).status_code==409
+    assert action(alice,'submit',2).status_code==200 and action(admin,'approve',2).status_code==200
+    assert alice.post(path+'/send',json={'revision':2},headers=H).json()['status']=='accepted'
+    msg=BytesParser(policy=policy.default).parsebytes(sent[0]);assert msg.get_body(('plain',)).get_content().strip()=='Hello <script>'
+    body=msg.get_body(('html',)).get_content();assert '&lt;script&gt;' in body and 'cid:background_image@skyski.local' in body and '#123456' in body
+    assert any(p.get('Content-ID')=='<background_image@skyski.local>' and p.get_payload(decode=True)==pic for p in msg.walk())
+    skel=EmailMessage(policy=policy.SMTP);skel.set_content(msg.get_body(('plain',)).get_content());stationery.copy_rich_body(msg,skel)
+    assert skel.get_body(('html',)).get_content().rstrip('\r\n')==body.rstrip('\r\n')
+    assert any(p.get('Content-ID')=='<background_image@skyski.local>' and p.get_payload(decode=True)==pic for p in skel.walk())
+    versions=alice.get(path).json()['versions'];assert json.loads(versions[0]['stationery'])['accent']=='#123456' and json.loads(versions[1]['stationery'])['accent']!='#123456'

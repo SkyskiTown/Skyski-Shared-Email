@@ -50,10 +50,15 @@ def parse(raw):
     fp=sha(json.dumps([sender,reply.lower(),norm(subject),norm(body),sorted(html_parts),sorted((n,t,sha(d)) for n,t,d in attachments)],ensure_ascii=False).encode())
     return dict(sender=sender,reply_to=reply,subject=subject,body=body,mid=mid,stamp=stamp,fp=fp,attachments=attachments,refs=str(m.get('References','')))
 
-def compose(sender,to,subject,body,parent=None,attachments=()):
+def compose(sender,to,subject,body,parent=None,attachments=(),stationery=""):
     m=EmailMessage(policy=policy.SMTP); m['From']=sender; m['To']=to; m['Subject']=subject; m['Date']=formatdate(localtime=False); m['Message-ID']=make_msgid(domain=sender.split('@')[-1]); m.set_content(body)
     if parent and parent['mid'] and re.fullmatch(r'<[^<>\s]+>',parent['mid']):
         m['In-Reply-To']=parent['mid']; m['References']=' '.join(re.findall(r'<[^<>\s]+>',parent['refs'])+[parent['mid']])[-8000:]
+    if stationery:
+        from stationery import render
+        rich,images=render(body,stationery);m.add_alternative(rich,subtype="html")
+        part=m.get_payload()[-1]
+        for kind,data,cid in images:part.add_related(data,maintype="image",subtype=kind,cid="<"+cid+">")
     for name,mime,data in attachments:
         main,sub=mime.split('/',1)
         m.add_attachment(data,maintype=main,subtype=sub,filename=name)
