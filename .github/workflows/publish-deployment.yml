@@ -1,0 +1,22 @@
+name: Import illustrated deployment packages
+on:
+  push:
+    branches: [deployment-import]
+    paths: ['.github/workflows/publish-deployment.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: skyski-deployment-import
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: deployment-import
+          fetch-depth: 0
+      - name: Verify bundle, build both packages and fast-forward develop
+        run: bash publish-deployment.sh
