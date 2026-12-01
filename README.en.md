@@ -1,4 +1,4 @@
-# Skyski Shared Email v0.6.0
+# Skyski Shared Email v0.7.0
 
 Development preview; not a verified production release.
 
@@ -14,6 +14,7 @@ Validate live Gmail and Outlook integration and real Windows/Docker deployments.
 - v0.4.0: Outgoing attachments.
 - v0.5.0: Outlook large attachments and online previews.
 - v0.6.0: Office layout previews, forwarding attachments and upload resumption.
+- v0.7.0: Preview cache, upload progress and resumable browser uploads.
 
 ## Deployment
 

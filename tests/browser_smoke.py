@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             except Exception:time.sleep(.1)
         else:raise RuntimeError('server failed')
         with sync_playwright() as p:
-            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox']);page=browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--no-proxy-server']);page=browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(base);page.locator('#username').fill('admin');page.locator('#password').fill('browser-test-password');page.get_by_role('button',name='登录',exact=True).click();expect(page.locator('#compose')).to_be_visible()
             page.get_by_role('button',name='AI 分类规则',exact=True).click();expect(page.get_by_role('heading',name='自定义 AI 分类规则')).to_be_visible();page.get_by_role('button',name='添加分类',exact=True).click();page.get_by_label('分类代码',exact=True).last.fill('invoice');page.get_by_label('显示名称',exact=True).last.fill('发票');page.get_by_label('分类判断说明',exact=True).last.fill('发票与报销');page.get_by_role('button',name='保存分类规则').click();expect(page.locator('#notice')).to_contain_text('分类规则已保存')
             page.get_by_role('button',name='邮件自动处理规则',exact=True).click();expect(page.get_by_role('heading',name='新建邮件处理规则')).to_be_visible();page.get_by_label('规则名称').fill('发票标签');page.get_by_label('匹配文字').fill('发票');page.get_by_label('添加标签（留空表示不添加）').fill('财务');page.get_by_role('button',name='保存规则',exact=True).click();expect(page.locator('#notice')).to_contain_text('规则已保存')
@@ -22,7 +22,21 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             page.get_by_label('正文',exact=True).fill('第二次内容');expect(page.locator('#detail [role=status]')).to_contain_text('已保存 · 版本 2',timeout=10000)
             # Immediately navigate after typing; the navigation waits for the latest save.
             page.get_by_label('正文',exact=True).fill('切换前的最新内容');page.get_by_role('button',name='草稿箱',exact=True).click();page.get_by_role('button',name='浏览器自动保存',exact=False).click();expect(page.locator('#detail pre').first).to_have_text('切换前的最新内容');expect(page.locator('#detail')).to_contain_text('版本 3')
-            page.get_by_role('button',name='编辑',exact=True).click();page.get_by_label('正文',exact=True).fill('提交前内容');page.get_by_role('button',name='保存并提交审核',exact=True).click();expect(page.locator('#detail')).to_contain_text('待审核');expect(page.locator('#detail pre').first).to_have_text('提交前内容')
+            page.get_by_role('button',name='编辑',exact=True).click()
+            file={'name':'resume.bin','mimeType':'application/octet-stream','buffer':b'A'*(512*1024)+b'B'*100}
+            def interrupt(route):
+                if 'offset=524288' in route.request.url:route.abort()
+                else:route.continue_()
+            page.route('**/uploads/*/chunk?*',interrupt)
+            page.get_by_label('添加附件（可选择多个文件）').set_input_files(file)
+            expect(page.get_by_role('heading',name='未完成附件上传')).to_be_visible(timeout=12000)
+            expect(page.locator('#detail')).to_contain_text('99%')
+            page.unroute('**/uploads/*/chunk?*',interrupt)
+            page.reload();expect(page.locator('#compose')).to_be_visible();page.get_by_role('button',name='草稿箱',exact=True).click();page.get_by_role('button',name='浏览器自动保存',exact=False).click();page.get_by_role('button',name='编辑',exact=True).click()
+            expect(page.get_by_role('heading',name='未完成附件上传')).to_be_visible();page.get_by_label('选择原始文件 resume.bin').set_input_files(file)
+            expect(page.locator('#detail [role=status]')).to_contain_text('附件已保存',timeout=15000)
+            expect(page.get_by_role('link',name='resume.bin',exact=True)).to_be_visible()
+            page.get_by_label('正文',exact=True).fill('提交前内容');page.get_by_role('button',name='保存并提交审核',exact=True).click();expect(page.locator('#detail')).to_contain_text('待审核');expect(page.locator('#detail pre').first).to_have_text('提交前内容')
             assert not errors,errors
-            browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush passed')
+            browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush and browser upload resume passed')
     finally:srv.terminate();srv.wait(timeout=10)

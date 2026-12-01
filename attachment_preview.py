@@ -12,6 +12,15 @@ OFFICE_EXT={'.docx','.xlsx','.pptx'}
 TEXT_EXT={'.txt','.csv','.tsv','.log','.json','.xml','.md','.html','.htm','.svg','.ini','.yaml','.yml','.py','.js','.css'}
 
 def render(name,data,page):
+    import preview_cache as cache
+    if len(data)>MAX_BYTES:raise HTTPException(413,'附件过大，无法在线预览，请下载')
+    if not 1<=page<=MAX_PAGES:raise HTTPException(400,'预览页码超出范围')
+    ext=Path(name).suffix.lower();k=cache.key(ext,data,page);hit=cache.get(k)
+    if hit is not None:return {**hit,'cached':True}
+    result=render_uncached(name,data,page)
+    cache.put(k,result);return {**result,'cached':False}
+
+def render_uncached(name,data,page):
     if len(data)>MAX_BYTES:raise HTTPException(413,'附件过大，无法在线预览，请下载')
     if not 1<=page<=MAX_PAGES:raise HTTPException(400,'预览页码超出范围')
     ext=Path(name).suffix.lower()

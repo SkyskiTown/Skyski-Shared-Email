@@ -209,6 +209,8 @@ def install(a):
                 if d['message_id'] is None or state not in ('editing','rejected','pending','approved'):raise HTTPException(409,'不可接管')
                 owns_message(c,a,u,d['message_id']);c.execute("UPDATE drafts SET owner=?,state='editing',reviewer=NULL,review_note='',revision=revision+1,updated=? WHERE id=?",(u['id'],time.time(),did));d=getdraft(c,did);snapshot(c,d,u['name'])
             elif act=='submit' and owner and state in ('editing','rejected'):
+                import browser_upload
+                browser_upload.pending(c,d)
                 owns_message(c,a,u,d['message_id'])
                 of.check_limits(d['provider'],of.metadata(c,did,d['revision']))
                 if not valid_mail(d['provider'],d['recipient'],d['subject']) or not (d['body'].strip() or of.metadata(c,did,d['revision'])):raise HTTPException(400,'请填写有效收件人及正文')

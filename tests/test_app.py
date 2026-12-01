@@ -582,7 +582,7 @@ def test_resume_across_restart_and_final_timeout(clients,monkeypatch):
     assert alice.post(path+'/attachments',params={'revision':1,'name':'large.bin'},content=data,headers=H).status_code==200
     for cli,act in [(alice,'submit'),(admin,'approve')]:assert cli.post(path+'/action',json={'action':act,'revision':2},headers=H).status_code==200
     sent=alice.post(path+'/send',json={'revision':2},headers=H).json();oid=sent['id'];assert sent['status']=='upload_paused' and not any(p.endswith('/send') for _,p in calls)
-    row=next(o for o in alice.get('/api/outgoing').json() if o['id']==oid);assert row['upload_progress']=={'completed_files':0,'confirmed_bytes':up.CHUNK} and 'private' not in str(row)
+    row=next(o for o in alice.get('/api/outgoing').json() if o['id']==oid);assert row['upload_progress']['completed_files']==0 and row['upload_progress']['confirmed_bytes']==up.CHUNK and row['upload_progress']['uploaded_bytes']==up.CHUNK and 'private' not in str(row)
     with a.db() as c:
         job=c.execute('SELECT * FROM outlook_upload_jobs WHERE oid=?',(oid,)).fetchone();assert b'private' not in job['checkpoint'];c.execute("UPDATE outgoing SET status='sending' WHERE id=?",(oid,))
     a.init(recover=True)
@@ -606,3 +606,89 @@ def test_office_real_layout(monkeypatch):
     s=Presentation();slide=s.slides.add_slide(s.slide_layouts[6]);slide.shapes.add_textbox(Inches(1),Inches(1),Inches(4),Inches(1)).text='Layout preview'
     for ext,obj,page in [('docx',d,2),('xlsx',w,1),('pptx',s,1)]:
         b=io.BytesIO();obj.save(b);r=p.render('real.'+ext,b.getvalue(),page);assert r['kind']=='image' and r['office_layout'] is True and r['pages']>=page
+
+
+def test_browser_upload_resume_idempotent_and_review(clients):
+    import browser_upload as bu,hashlib
+    admin,alice,bob=clients
+    did=alice.post('/api/drafts',json={'provider':'outlook','recipient':'dest@example.org','subject':'browser resume','body':'body','reply':False},headers=H).json()['id'];path=f'/api/drafts/{did}';base=path+'/uploads'
+    data=b'A'*bu.CHUNK+b'B'*97;payload={'revision':1,'name':'中文.bin','size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+    r=alice.post(base,json=payload,headers=H);assert r.status_code==200;job=r.json();url=base+'/'+job['id'];assert alice.post(base,json=payload,headers=H).json()['id']==job['id']
+    assert bob.get(url).status_code==403 and TestClient(a.app).get(url).status_code==401
+    assert alice.post(path+'/action',json={'revision':1,'action':'submit'},headers=H).status_code==409
+    assert alice.put(url+'/chunk?offset=1',content=data[:bu.CHUNK],headers=H).status_code==409
+    assert alice.put(url+'/chunk?offset=0',content=data[:bu.CHUNK+1],headers=H).status_code==413
+    first=alice.put(url+'/chunk?offset=0',content=data[:bu.CHUNK],headers=H);assert first.json()['received']==bu.CHUNK
+    assert alice.put(url+'/chunk?offset=0',content=data[:bu.CHUNK],headers=H).json()['received']==bu.CHUNK
+    assert alice.put(url+'/chunk?offset=0',content=b'Z'*bu.CHUNK,headers=H).status_code==409
+    a.init(recover=True)
+    assert alice.get(base).json()[0]['received']==bu.CHUNK
+    assert alice.post(url+'/finish',json={'revision':1},headers=H).status_code==409
+    assert alice.put(url+f'/chunk?offset={bu.CHUNK}',content=data[bu.CHUNK:],headers=H).json()['received']==len(data)
+    result=alice.post(url+'/finish',json={'revision':1},headers=H).json();assert result['revision']==2 and len(result['attachments'])==1
+    assert alice.post(url+'/finish',json={'revision':1},headers=H).json()==result
+    assert alice.get(base).json()==[]
+    f=result['attachments'][0];assert alice.get(path+f'/versions/2/attachments/{f["id"]}').content==data
+    assert alice.post(path+'/action',json={'revision':2,'action':'submit'},headers=H).status_code==200
+    assert admin.post(path+'/action',json={'revision':2,'action':'approve'},headers=H).status_code==200
+
+
+def test_browser_upload_bad_hash_cancel_expiry_and_approved_guard(clients,monkeypatch):
+    import browser_upload as bu,hashlib,time
+    admin,alice,bob=clients
+    did=alice.post('/api/drafts',json={'provider':'gmail','recipient':'dest@example.org','subject':'guard','body':'body','reply':False},headers=H).json()['id'];path=f'/api/drafts/{did}';base=path+'/uploads'
+    for cli,action in [(alice,'submit'),(admin,'approve')]:assert cli.post(path+'/action',json={'revision':1,'action':action},headers=H).status_code==200
+    body={'revision':1,'name':'a.txt','size':3,'sha256':hashlib.sha256(b'abc').hexdigest()};job=alice.post(base,json=body,headers=H).json();url=base+'/'+job['id']
+    class Fake:
+        def send(self,raw):raise AssertionError('must not send')
+    monkeypatch.setattr(a,'client',lambda p:(Fake(),'from@example.org'))
+    assert alice.post(path+'/send',json={'revision':1},headers=H).status_code==409
+    assert alice.put(url+'/chunk?offset=0',content=b'xyz',headers=H).status_code==200
+    assert alice.post(url+'/finish',json={'revision':1},headers=H).status_code==409
+    assert alice.get(path).json()['revision']==1
+    assert bob.post(url+'/cancel',json={},headers=H).status_code==403
+    assert alice.post(url+'/cancel',json={},headers=H).status_code==200
+    assert alice.get(url).status_code==404
+    job=alice.post(base,json=body,headers=H).json();url=base+'/'+job['id']
+    assert alice.put(url+'/chunk?offset=0',content=b'abc',headers=H).status_code==200
+    with a.db() as c:c.execute('UPDATE browser_uploads SET expires=? WHERE id=?',(time.time()-1,job['id']));bu.cleanup(c);assert c.execute('SELECT COUNT(*) FROM browser_chunks WHERE upload_id=?',(job['id'],)).fetchone()[0]==0
+    assert alice.get(url).status_code==404
+    job=alice.post(base,json=body,headers=H).json();url=base+'/'+job['id'];assert alice.put(url+'/chunk?offset=0',content=b'abc',headers=H).status_code==200
+    assert alice.post(url+'/finish',json={'revision':1},headers=H).json()['revision']==2
+    assert alice.get(path).json()['state']=='editing'
+
+
+def test_preview_cache_hit_expiry_eviction_permissions(clients,monkeypatch,tmp_path):
+    import preview_cache as pc,attachment_preview as p,time
+    admin,alice,bob=clients
+    monkeypatch.setattr(pc,'ROOT',tmp_path/'cache.db')
+    calls=[];orig=p.render_uncached
+    def render(*args):calls.append(1);return orig(*args)
+    monkeypatch.setattr(p,'render_uncached',render)
+    assert p.render('a.txt',b'cache test',1)['cached'] is False
+    assert p.render('b.txt',b'cache test',1)['cached'] is True and len(calls)==1
+    monkeypatch.setenv('OFFICE_LAYOUT_ENABLED','true');assert p.render('a.txt',b'cache test',1)['cached'] is False
+    with pc.db() as c:c.execute('UPDATE previews SET created=?',(time.time()-pc.TTL-1,))
+    assert p.render('a.txt',b'cache test',1)['cached'] is False and len(calls)==3
+    monkeypatch.setattr(pc,'MAX_SIZE',40);pc.clear();pc.put('a',{'text':'a'*15});pc.put('b',{'text':'b'*15});assert pc.get('a') is None and pc.get('b') is not None
+    assert alice.post('/api/preview-cache/clear',json={},headers=H).status_code==403
+    assert admin.post('/api/preview-cache/clear',json={},headers=H).status_code==200 and pc.get('b') is None
+    assert any(r['action']=='preview_cache_clear' for r in admin.get('/api/audit').json())
+
+
+def test_progress_endpoint_confirmed_totals_and_no_secret(clients):
+    import resume_upload as ru,time,json
+    admin,alice,bob=clients
+    with a.db() as c:
+        uid=c.execute("SELECT id FROM users WHERE name='alice'").fetchone()[0]
+        did=c.execute("INSERT INTO drafts(owner,provider,recipient,subject,body,reply,state,origin,revision,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",(uid,'outlook','dest@example.org','progress','body',0,'editing','human',1,time.time())).lastrowid
+        oid=c.execute("INSERT INTO outgoing(request_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?)",('progress-test-unique',uid,'outlook','dest@example.org','progress','body','<progress@sample.org>','sending',time.time())).lastrowid
+        for i,n in enumerate([10,20]):
+            fid=c.execute('INSERT INTO draft_files(draft_id,name,mime,sha256,size,data) VALUES(?,?,?,?,?,?)',(did,str(i),'application/octet-stream','x',n,b'x'*n)).lastrowid;c.execute('INSERT INTO outgoing_files VALUES(?,?)',(oid,fid))
+        j=ru.initial();j.update(phase='upload',index=1,pos=5,url='SECRET');ru.create(c,a,oid,'example@example.org',b'raw');c.execute('UPDATE outlook_upload_jobs SET checkpoint=?,phase=? WHERE oid=?',(a.FERNET.encrypt(json.dumps(j).encode()),'upload',oid))
+        c.execute('UPDATE drafts SET outgoing_id=? WHERE id=?',(oid,did))
+    url=f'/api/outgoing/{oid}/upload-progress';assert TestClient(a.app).get(url).status_code==401
+    r=alice.get(url).json();assert r['total_bytes']==30 and r['uploaded_bytes']==15 and r['confirmed_bytes']==5 and 'SECRET' not in str(r)
+    assert alice.get(f'/api/drafts/{did}/upload-progress').json()==r
+    with a.db() as c:c.execute('DELETE FROM outlook_upload_jobs WHERE oid=?',(oid,));c.execute("UPDATE outgoing SET status='accepted' WHERE id=?",(oid,))
+    assert alice.get(url).json()['uploaded_bytes']==30

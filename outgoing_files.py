@@ -73,17 +73,21 @@ def install(a,w):
         w.owns_message(c,a,u,d['message_id']);return d
     def bump(c,u,d):
         c.execute("UPDATE drafts SET revision=revision+1,state='editing',reviewer=NULL,review_note='',updated=? WHERE id=?",(time.time(),d['id']));d=w.getdraft(c,d['id']);w.snapshot(c,d,u['name']);return d
-    def add(did,revision,name,data,u):
+    def add_tx(c,did,revision,name,data,u):
         mime=mimetypes.guess_type(name)[0] or 'application/octet-stream'
         # Treat attached messages/containers as opaque bytes, not nested MIME structures.
         if mime.startswith(('message/','multipart/')):mime='application/octet-stream'
         digest=hashlib.sha256(data).hexdigest()
+        d=editable(c,u,did,revision);files=metadata(c,did,revision)
+        check_limits(d['provider'],files+[{'size':len(data)}]);d=bump(c,u,d)
+        fid=c.execute('INSERT INTO draft_files(draft_id,name,mime,sha256,size,data) VALUES(?,?,?,?,?,?)',(did,name,mime,digest,len(data),data)).lastrowid
+        c.execute('INSERT INTO draft_version_files VALUES(?,?,?)',(did,d['revision'],fid));w.record(c,a,u,d,'draft_attachment_add',name+' · SHA-256 '+digest)
+        return {'revision':d['revision'],'attachments':metadata(c,did,d['revision'])}
+    def add(did,revision,name,data,u):
         with a.db() as c:
-            c.execute('BEGIN IMMEDIATE');d=editable(c,u,did,revision);files=metadata(c,did,revision)
-            check_limits(d['provider'],files+[{'size':len(data)}]);d=bump(c,u,d)
-            fid=c.execute('INSERT INTO draft_files(draft_id,name,mime,sha256,size,data) VALUES(?,?,?,?,?,?)',(did,name,mime,digest,len(data),data)).lastrowid
-            c.execute('INSERT INTO draft_version_files VALUES(?,?,?)',(did,d['revision'],fid));w.record(c,a,u,d,'draft_attachment_add',name+' · SHA-256 '+digest)
-            return {'revision':d['revision'],'attachments':metadata(c,did,d['revision'])}
+            c.execute('BEGIN IMMEDIATE');return add_tx(c,did,revision,name,data,u)
+    import browser_upload
+    browser_upload.install(a,w,editable,add_tx)
     @a.app.post('/api/drafts/{did}/attachments')
     async def upload(did:int,revision:int,name:str,req:Request,u=Depends(a.user)):
         name=filename(name)

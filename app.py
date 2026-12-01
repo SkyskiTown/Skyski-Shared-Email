@@ -13,9 +13,11 @@ from mailcore import parse, compose, PROVIDERS, config, Client
 import workflow, automation_rules as ar, outgoing_files as of, sys
 import attachment_preview as preview
 import resume_upload as ru
+import browser_upload as bu, preview_cache as pc
 from outlook_upload import needs_upload
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
+pc.configure(DATA)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
 KEY=DATA/'token.key'
 try:
@@ -48,6 +50,7 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
         workflow.schema(c,recover)
         ar.schema(c)
         ru.schema(c,recover)
+        bu.schema(c);bu.cleanup(c)
         # An interrupted send is ambiguous, never automatically retry it.
         if recover: c.execute("UPDATE outgoing SET status='unknown',error='进程在发送期间停止' WHERE status='sending'")
 def audit(c,u,mid,action,detail=''):
@@ -102,10 +105,18 @@ def sync(p):
     finally: LOCKS[p].release()
 def worker(p):
     while not STOP.is_set(): sync(p); STOP.wait(max(30,int(os.getenv('SYNC_INTERVAL','120'))))
+def maintenance():
+    while not STOP.is_set():
+        try:
+            with db() as c:bu.cleanup(c)
+            pc.cleanup()
+        except Exception:pass
+        STOP.wait(3600)
 @asynccontextmanager
 async def lifespan(app):
     init(recover=True); STOP.clear(); threads=[threading.Thread(target=worker,args=(p,),daemon=True) for p in PROVIDERS]
     if workflow.ai_mode() in ('manual','auto'):threads.append(threading.Thread(target=workflow.worker,args=(sys.modules[__name__],),daemon=True))
+    threads.append(threading.Thread(target=maintenance,daemon=True))
     for t in threads:t.start()
     yield
     STOP.set()
@@ -265,6 +276,7 @@ def send(v:Send,u=Depends(user)):
                 if existing['user_id']!=u['id']:raise HTTPException(409,'请求编号冲突')
                 return {'id':existing['id'],'status':existing['status']}
             draft=workflow.reserve(c,sys.modules[__name__],u,v)
+            if draft is not None:bu.pending(c,draft)
             if draft is None and v.message_id is not None and not v.reply:raise HTTPException(409,'转发原邮件须先建立草稿，以保留原附件和审核记录')
             m=getmsg(c,v.message_id) if v.message_id is not None else None
             if m:
@@ -297,11 +309,37 @@ def outgoing(u=Depends(user)):
         rows=[dict(r) for r in c.execute('SELECT o.*,u.name actor FROM outgoing o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 300')]
         for r in rows:
             r['attachments']=of.sent_metadata(c,r['id'])
-            job=c.execute('SELECT checkpoint FROM outlook_upload_jobs WHERE oid=?',(r['id'],)).fetchone()
-            if job:
-                j=json.loads(FERNET.decrypt(job[0]));r['upload_progress']={'completed_files':j['index'],'confirmed_bytes':j['pos']}
+            r['upload_progress']=upload_progress(c,r,r['attachments'])
 
         return rows
+def upload_progress(c,o,files=None):
+    files=of.sent_metadata(c,o['id']) if files is None else files
+    total=sum(f['size'] for f in files)
+    job=c.execute('SELECT checkpoint FROM outlook_upload_jobs WHERE oid=?',(o['id'],)).fetchone()
+    if job:
+        j=json.loads(FERNET.decrypt(job[0]));n=min(len(files),j['index']);pos=j['pos'] if n<len(files) else 0
+        return {'completed_files':n,'confirmed_bytes':pos,'uploaded_bytes':sum(f['size'] for f in files[:n])+pos,'total_bytes':total,'phase':j['phase'],'status':o['status']}
+    if o['status'] in ('accepted','accepted_followup'):return {'completed_files':len(files),'confirmed_bytes':0,'uploaded_bytes':total,'total_bytes':total,'phase':'accepted','status':o['status']}
+    return {'completed_files':None,'confirmed_bytes':None,'uploaded_bytes':None,'total_bytes':total,'phase':'unmeasured','status':o['status']}
+@app.get('/api/outgoing/{oid}/upload-progress')
+def outgoing_progress(oid:int,u=Depends(user)):
+    with db() as c:
+        o=c.execute('SELECT * FROM outgoing WHERE id=?',(oid,)).fetchone()
+        if not o:raise HTTPException(404,'发件记录不存在')
+        return upload_progress(c,o)
+@app.get('/api/drafts/{did}/upload-progress')
+def draft_progress(did:int,u=Depends(user)):
+    with db() as c:
+        d=workflow.getdraft(c,did)
+        if not d['outgoing_id']:return {'status':'preparing','phase':'preparing','uploaded_bytes':None,'total_bytes':None}
+        o=c.execute('SELECT * FROM outgoing WHERE id=?',(d['outgoing_id'],)).fetchone()
+        return upload_progress(c,o)
+@app.post('/api/preview-cache/clear')
+def clear_cache(u=Depends(user)):
+    if u['role']!='admin':raise HTTPException(403,'需要管理员权限')
+    pc.clear()
+    with db() as c:audit(c,u,None,'preview_cache_clear','清理附件预览缓存')
+    return {'ok':True}
 class Resume(BaseModel): restart:bool=False
 @app.post('/api/outgoing/{oid}/resume')
 def resume(oid:int,v:Resume,u=Depends(user)):
