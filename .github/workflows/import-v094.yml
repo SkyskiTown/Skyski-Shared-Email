@@ -1,0 +1,41 @@
+name: Publish v0.9.4 after history import
+on:
+  push:
+    branches: [history-import]
+    paths:
+      - '.github/workflows/import-v094.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: skyski-history-import
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: history-import
+          fetch-depth: 0
+      - name: Verify and publish v0.9.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=dc8b98b627e4678296eeac5a11685b2aeccf5f9f
+          target=09e36494d6d400661d2d4951fc9face7af0a7855
+          bundle="$PWD/Skyski-v0.9.4.bundle"
+          remote_ref() { git ls-remote --refs origin "$1" | awk 'NR==1 {print $1}'; }
+          printf '%s  %s\n' ba4dac6edc3b49b08c72d839aca380ef12e46b6700114759667d8c322919dda7 "$bundle" | sha256sum --check --strict
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" refs/tags/v0.9.4:refs/tags/v0.9.4
+          [[ $(git rev-parse refs/tags/v0.9.4) == "$target" ]]
+          [[ $(git rev-parse "$target^") == "$base" ]]
+          if [[ $(remote_ref refs/tags/v0.9.4) == "$target" && $(remote_ref refs/heads/main) == "$target" && $(remote_ref refs/heads/develop) == "$target" ]]; then
+            echo 'Already published'; exit 0
+          fi
+          [[ $(remote_ref refs/heads/main) == "$base" && $(remote_ref refs/heads/develop) == "$base" && -z $(remote_ref refs/tags/v0.9.4) ]] || { echo 'Remote changed; refusing to overwrite'; exit 1; }
+          git push --atomic origin "$target:refs/heads/main" "$target:refs/heads/develop" refs/tags/v0.9.4:refs/tags/v0.9.4
+          [[ $(remote_ref refs/heads/main) == "$target" && $(remote_ref refs/heads/develop) == "$target" && $(remote_ref refs/tags/v0.9.4) == "$target" ]]
+          echo "Published and verified v0.9.4 $target"
