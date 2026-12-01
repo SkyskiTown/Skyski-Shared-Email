@@ -1,0 +1,18 @@
+Shared Inbox v0.1.0 - Windows deployment preview
+Test environment: Linux, Python 3.13.5; FastAPI 0.128.2, Uvicorn 0.48.0.
+Command: python -m pytest -q
+Result: 8 passed, 0 failed (6 original tests + 2 native launcher tests).
+
+Original tests: MIME parsing/composition, cross-provider deduplication,
+authentication/permissions/audit/claim, default Gmail sending and duplicate
+send protection, ambiguous send handling, attachment download.
+
+New tests: native launcher initialization and repeat installation preserving
+configuration, administrator login via real local HTTP server, status checks,
+second instance rejection, normal stop, preservation of encryption key,
+rejection of non-loopback plain HTTP configuration.
+
+Not tested: Windows CMD execution, Windows msvcrt locking, Windows Python
+installation/venv/pip dependency installation, browser auto-open, real OAuth,
+real mail delivery, HTTPS proxy deployment. No real emails sent.
+The tests use POSIX file locking and a temporary local database.

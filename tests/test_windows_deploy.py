@@ -1,0 +1,73 @@
+"""Native launcher integration tests; on POSIX these do not execute CMD or msvcrt."""
+import json
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+import urllib.error
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def project(tmp_path):
+    target = tmp_path / 'project with spaces'
+    shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('.venv', 'data', '.env', '__pycache__', '.pytest_cache'))
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+    (target / '.env').write_text((target / '.env.example').read_text().replace('localhost:8080', f'localhost:{port}'))
+    return target, port
+
+
+def command(root, action, **kwargs):
+    return subprocess.run([sys.executable, 'windows_deploy.py', action, '--no-browser'], cwd=root,
+                          capture_output=True, text=True, timeout=20, **kwargs)
+
+
+def test_native_lifecycle(project):
+    root, port = project
+    config = (root / '.env').read_bytes()
+    result = command(root, 'setup', input='\npassword-test-123\npassword-test-123\n')
+    assert result.returncode == 0, result.stderr
+    result = command(root, 'setup', input='')
+    assert result.returncode == 0 and 'retained' in result.stdout
+    assert (root / '.env').read_bytes() == config
+    key = (root / 'data' / 'token.key').read_bytes()
+    state = root / 'data' / 'server-state.json'
+    log = root / 'test.log'
+    with log.open('w') as output:
+        server = subprocess.Popen([sys.executable, 'windows_deploy.py', 'start', '--no-browser'], cwd=root, stdout=output, stderr=output)
+        try:
+            for _ in range(100):
+                if server.poll() is not None: pytest.fail(log.read_text())
+                if state.exists() and json.loads(state.read_text()).get('status') == 'ready': break
+                time.sleep(.1)
+            else: pytest.fail(log.read_text())
+            assert command(root, 'status').stdout.startswith('Active: ready')
+            duplicate = command(root, 'start')
+            assert duplicate.returncode != 0 and 'Another instance' in duplicate.stderr
+            base = f'http://localhost:{port}'
+            with urllib.request.urlopen(base, timeout=5) as r: assert r.status == 200
+            request = urllib.request.Request(base+'/api/login', data=b'{"name":"admin","password":"password-test-123"}', headers={'Content-Type':'application/json','X-Inbox-Request':'1','Origin':base})
+            with urllib.request.urlopen(request, timeout=5) as r:
+                assert r.status == 200 and 'sid=' in r.headers['Set-Cookie']
+            assert command(root, 'stop').returncode == 0
+            assert server.wait(timeout=10) == 0
+            assert 'not running' in command(root, 'status').stdout
+            assert not state.exists()
+            assert (root/'data'/'token.key').read_bytes() == key
+        finally:
+            if server.poll() is None:
+                server.terminate(); server.wait(timeout=10)
+
+
+def test_invalid_public_url(project):
+    root, _ = project
+    (root / '.env').write_text('PUBLIC_URL=http://192.168.1.2:8080\n')
+    result = command(root, 'setup')
+    assert result.returncode != 0 and 'HTTPS reverse proxy' in result.stderr

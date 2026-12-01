@@ -1,0 +1,17 @@
+# Skyski Shared Email v0.1.0
+
+Development preview; not a verified production release.
+
+## Next steps
+
+Validate live Gmail and Outlook integration and real Windows/Docker deployments. Consult the original Chinese README for the version-specific limitations and deployment steps.
+
+## Version history
+
+- v0.1.0: Dual mailbox and multi-user collaboration; Windows deployment.
+
+## Deployment
+
+Windows: follow README-Windows.md. Docker: follow README.md and the included compose.yaml. Keep the data directory and .env configuration when upgrading. Never commit real mailbox credentials, tokens or database files.
+
+This English overview is an archival summary, not a complete translation of the Chinese manual.
