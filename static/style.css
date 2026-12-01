@@ -12,3 +12,42 @@
 
 /* Inbox filters live in the mail-list pane rather than the primary navigation. */
 #inbox-filters{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);flex:none;background:#fff}#inbox-filters button{font-size:12px;padding:5px 9px;white-space:nowrap;background:#f7f9fc;border-color:#e2e8f0;color:#43536a}#inbox-filters button.active{background:#e7efff;border-color:#bad0fb;color:#145ed6;font-weight:600}#automation-links{display:grid;gap:4px}.account-pop{max-height:calc(100dvh - 100px);overflow:auto}.account-pop button{max-width:100%}@media(max-width:700px){#inbox-filters{padding:7px 6px;gap:4px}#inbox-filters button{padding:4px 6px;font-size:11px}.account-pop{width:min(260px,calc(100vw - 76px))}}
+
+/* White header colour trial; no changes to navigation or mail logic. */
+.topbar{background:#FFFFFF;color:#18263B;border-bottom:1px solid #CBD5E1;box-shadow:none}
+.topbar .version{color:#64748B}
+.topbar form{background:#F1F4F8;border-color:#DCE3EC}
+.topbar form input{color:#18263B}
+.topbar form input::placeholder,.topbar .search-icon{color:#64748B}
+.topbar form button,.topbar #logout{background:#FFFFFF;border-color:#DCE3EC;color:#243B55}
+.topbar form button:hover,.topbar #logout:hover{background:#EAF0F7;border-color:#C5D2E2}
+
+/* Light hierarchy: nested surfaces are slightly darker than their containers. */
+:root{background:#FCFDFE;--rail-surface:#F5F7F9;--list-surface:#F7F9FB;--row-surface:#F3F5F8;--attachment-surface:#F7F9FB;--workspace-surface:#FAFBFC;--side-line:#E2E7ED;--line:#E2E7ED;--panel:#F6F8FA}
+.topbar{background:#FAFBFC;color:#18263B;border-bottom:1px solid #D8DFE7;box-shadow:none}
+.topbar form{background:#F3F5F8;border-color:#E2E7ED}
+.topbar form button,.topbar #logout{background:#F2F4F7;border-color:#DFE5EC;color:#243B55}
+.topbar form button:hover,.topbar #logout:hover{background:#EBF0F6}
+.navigation{background:var(--rail-surface);border-right-color:var(--side-line)}
+.navigation nav button:hover{background:#ECF0F5}
+.navigation nav button.active{background:#DCE8FA;color:#145ED6}
+.list-column{background:var(--list-surface);border-right-color:var(--side-line)}
+.list-header,#inbox-filters{background:var(--list-surface);border-bottom-color:var(--side-line)}
+#inbox-filters button{background:#F2F4F7;border-color:#E2E7ED}
+#inbox-filters button.active{background:#DCE8FA;border-color:#C5D6F2}
+.mailrow{background:var(--row-surface);border-bottom-color:#E2E7ED}
+.mailrow:hover{background:#ECF0F5}
+.mailrow.selected{background:#DCE8FA;border-color:#C5D6F2}
+.reading-column{background:var(--workspace-surface)}
+#detail{background:var(--panel);border-color:#E2E7ED}
+.message-body{background:transparent}
+#detail button:not(.primary),#detail select,.list-rail button,#refresh{background:#F2F4F7;border-color:#DFE5EC}
+#detail button:not(.primary):hover,.list-rail button:hover,#refresh:hover{background:#EBEFF5}
+.assist-section,.notes-panel,.ruleblock{background:#F2F5F8;border-color:#E2E7ED}
+.assist-section pre{background:transparent}
+#detail input,#detail textarea{background:#EDF1F5}
+.attachment-column{background:var(--attachment-surface);border-left-color:var(--side-line)}
+.attachment-column>button{background:#F2F4F7;border-color:#DFE5EC}
+#attachment-pane h2,.attachmentrow{border-bottom-color:var(--side-line)}
+#attachment-pane .attachmentrow{background:#F3F5F8;padding:10px 8px}
+#attachment-pane .attachmentrow button,#attachment-pane .attachment-download{background:#EDF1F5}

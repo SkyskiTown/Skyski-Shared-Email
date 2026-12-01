@@ -1,0 +1,38 @@
+HTTP browser access blocked: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://localhost:8765/
+Call log:
+  - navigating to "http://localhost:8765/", waiting until "load"
+
+GET /api/me 401
+POST /api/login 200
+GET /api/me 200
+GET /api/accounts 200
+GET /api/messages?status=open&q= 200
+CSS .navigation rgb(245, 247, 249)
+CSS .list-column rgb(247, 249, 251)
+CSS .attachment-column rgb(247, 249, 251)
+CSS .reading-column rgb(250, 251, 252)
+CSS #detail rgb(246, 248, 250)
+PASS: lighter header and full-width separator; nested surfaces are darker
+GET /api/messages?status=all&q= 200
+GET /api/messages/1 200
+GET /api/users 200
+GET /api/workflow 200
+GET /api/messages/1/ai 200
+GET /api/drafts?message_id=1 200
+GET /api/messages?status=all&q= 200
+PASS: message body inherits reading surface
+POST /api/messages/1/action 200
+GET /api/messages?status=all&q= 200
+GET /api/messages/1 200
+GET /api/users 200
+GET /api/workflow 200
+GET /api/messages/1/ai 200
+GET /api/drafts?message_id=1 200
+POST /api/messages/1/action 200
+GET /api/messages?status=all&q= 200
+GET /api/messages/1 200
+GET /api/users 200
+GET /api/workflow 200
+GET /api/messages/1/ai 200
+GET /api/drafts?message_id=1 200
+PASS: HTTP server via browser test bridge ; layered theme computed CSS, real login, SQLite inbox/dedup, read, collapse, attachments, archive/restore; no live email.

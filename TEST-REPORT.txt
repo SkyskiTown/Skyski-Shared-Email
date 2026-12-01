@@ -7,3 +7,6 @@ Chromium 实际 HTML/CSS/JS、模拟 API 交互测试：通过，验证六项收
 新增后端测试验证普通用户及管理员拒绝删除请求、权限保护、归档及恢复、原附件不变、旧版垃圾箱迁移及审计记录保留。
 未修改数据库结构；启动时迁移旧版 trash 状态。归档仅作用于本地系统，不修改原始邮箱。内部未发送的临时 Outlook 草稿和缓存清理机制仍保留。
 真实 Gmail、Outlook、AI 接口，真实 HTTP 联调，Windows 实机及 Docker 构建运行尚未测试。
+
+
+v0.9.3: CSS from approved brighter trial; see docs/theme-render-log.txt for trial verification. Version labels updated for archival packaging; full regression not rerun during archiving.
