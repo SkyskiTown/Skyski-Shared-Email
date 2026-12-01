@@ -12,6 +12,8 @@ import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
 import workflow, automation_rules as ar, outgoing_files as of, sys
 import attachment_preview as preview
+import resume_upload as ru
+from outlook_upload import needs_upload
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
@@ -45,6 +47,7 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
         if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
         workflow.schema(c,recover)
         ar.schema(c)
+        ru.schema(c,recover)
         # An interrupted send is ambiguous, never automatically retry it.
         if recover: c.execute("UPDATE outgoing SET status='unknown',error='进程在发送期间停止' WHERE status='sending'")
 def audit(c,u,mid,action,detail=''):
@@ -207,7 +210,7 @@ def getmsg(c,mid):
 def detail(mid:int,u=Depends(user)):
     with db() as c:
         m=dict(getmsg(c,mid)); c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(u['id'],mid)); audit(c,u,mid,'view'); src=[dict(r) for r in c.execute('SELECT provider,remote_id,length(raw) size FROM sources WHERE message_id=? ORDER BY provider',(mid,))]; m['sources']=src; m['tags']=[r[0] for r in c.execute('SELECT tag FROM message_tags WHERE message_id=? ORDER BY tag',(mid,))]; pr=c.execute('SELECT priority FROM message_priority WHERE message_id=?',(mid,)).fetchone(); m['rule_priority']=pr[0] if pr else None
-        raw=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC LIMIT 1",(mid,)).fetchone()[0]; m['attachments']=[{'name':n,'size':len(d)} for n,t,d in parse(raw)['attachments']]
+        raw=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC,remote_id LIMIT 1",(mid,)).fetchone()[0]; m['attachments']=[{'name':n,'size':len(d)} for n,t,d in parse(raw)['attachments']]
         m['audit']=[dict(r) for r in c.execute('SELECT ts,actor,action,detail FROM audit WHERE message_id=? ORDER BY id',(mid,))]; return m
 @app.post('/api/messages/{mid}/seen')
 def mark_seen(mid:int,u=Depends(user)):
@@ -217,7 +220,7 @@ def mark_seen(mid:int,u=Depends(user)):
 def attachment(mid:int,i:int,preview_page:int|None=None,u=Depends(user)):
     from urllib.parse import quote
     with db() as c:
-        getmsg(c,mid); raw=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC LIMIT 1",(mid,)).fetchone()[0]; items=parse(raw)['attachments']
+        getmsg(c,mid); raw=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC,remote_id LIMIT 1",(mid,)).fetchone()[0]; items=parse(raw)['attachments']
         if not 0<=i<len(items):raise HTTPException(404)
         n,t,d=items[i];audit(c,u,mid,'attachment_preview' if preview_page is not None else 'attachment_download',n)
     if preview_page is not None:return preview.render(n,d,preview_page)
@@ -232,13 +235,14 @@ def action(mid:int,v:Act,u=Depends(user)):
             c.execute('UPDATE messages SET owner=? WHERE id=?',(u['id'],mid))
         elif a=='assign':
             if not manager:raise HTTPException(403,'需要主管权限')
+            if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','upload_paused')",(mid,)).fetchone():raise HTTPException(409,'上传或发件中，不能更换负责人')
             if v.target is not None and not c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(v.target,)).fetchone():raise HTTPException(400,'用户不存在')
             c.execute('UPDATE messages SET owner=? WHERE id=?',(v.target,mid))
         elif a=='note':
             if not v.note.strip():raise HTTPException(400,'请输入留言')
         elif a in ('done','archive','trash','restore','release'):
             if owner not in (None,u['id']) and not manager:raise HTTPException(403,'其他用户正在处理')
-            if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown')",(mid,)).fetchone():raise HTTPException(409,'存在未确认的发件记录')
+            if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','upload_paused')",(mid,)).fetchone():raise HTTPException(409,'存在未确认的发件记录')
             if a=='release':c.execute('UPDATE messages SET owner=NULL WHERE id=?',(mid,))
             else:c.execute('UPDATE messages SET status=? WHERE id=?',({'done':'done','archive':'archived','trash':'trash','restore':'open'}[a],mid))
         else:raise HTTPException(400,'未知操作')
@@ -261,33 +265,76 @@ def send(v:Send,u=Depends(user)):
                 if existing['user_id']!=u['id']:raise HTTPException(409,'请求编号冲突')
                 return {'id':existing['id'],'status':existing['status']}
             draft=workflow.reserve(c,sys.modules[__name__],u,v)
+            if draft is None and v.message_id is not None and not v.reply:raise HTTPException(409,'转发原邮件须先建立草稿，以保留原附件和审核记录')
             m=getmsg(c,v.message_id) if v.message_id is not None else None
             if m:
                 if m['status']!='open' or m['owner']!=u['id']:raise HTTPException(409,'请先领取待处理邮件')
-                if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','accepted')",(v.message_id,)).fetchone():raise HTTPException(409,'已经发件或结果未确认；请核对后由主管重新开启')
+                if c.execute("SELECT 1 FROM outgoing WHERE message_id=? AND status IN ('sending','unknown','accepted','upload_paused')",(v.message_id,)).fetchone():raise HTTPException(409,'已经发件或结果未确认；请核对后由主管重新开启')
             try:raw,mid=compose(addr,v.recipient,v.subject,v.body,m if v.reply else None,of.for_send(c,draft))
             except ValueError:raise HTTPException(400,'邮件格式无效')
             # Limit the actual encoded request before committing a send reservation.
             if p=='gmail' and len(raw)>35_000_000:raise HTTPException(413,'编码后的邮件超过当前发送方式的大小限制')
             oid=c.execute('INSERT INTO outgoing(request_id,message_id,user_id,provider,recipient,subject,body,mid,status,ts) VALUES(?,?,?,?,?,?,?,?,?,?)',(v.request_id,v.message_id,u['id'],p,v.recipient,v.subject,v.body,mid,'sending',time.time())).lastrowid; audit(c,u,v.message_id,'send_start',p+' '+v.recipient);workflow.dispatched(c,sys.modules[__name__],u,draft,oid);of.link_sent(c,draft,oid)
+            resumable=p=='outlook' and isinstance(cl,Client) and needs_upload(raw)
+            if resumable:ru.create(c,sys.modules[__name__],oid,addr,raw)
         def remote_draft(rid):
             with db() as c:
                 c.execute('UPDATE outgoing SET remote_draft_id=? WHERE id=?',(rid,oid));audit(c,u,v.message_id,'outlook_remote_draft','发件记录 #'+str(oid))
         if isinstance(cl,Client):cl.on_remote_draft=remote_draft
+        if resumable:cl.upload_journal=ru.Journal(sys.modules[__name__],oid)
         try:
             cl.send(raw); state='accepted'; error=''
         except Exception as e:
-            state='unknown';error=str(e) if type(e).__name__=='ProviderError' else type(e).__name__
+            state='upload_paused' if isinstance(e,ru.Paused) else 'unknown';error=str(e) if isinstance(e,(ru.Paused,)) or type(e).__name__=='ProviderError' else type(e).__name__
         with db() as c:
             c.execute('UPDATE outgoing SET status=?,error=? WHERE id=?',(state,error,oid));audit(c,u,v.message_id,'send_'+state,p+' '+v.recipient)
+            if state=='accepted':c.execute('DELETE FROM outlook_upload_jobs WHERE oid=?',(oid,))
             if state=='accepted' and v.message_id is not None:c.execute("UPDATE messages SET status='done' WHERE id=?",(v.message_id,))
         return {'id':oid,'status':state,'error':error}
 @app.get('/api/outgoing')
 def outgoing(u=Depends(user)):
     with db() as c:
         rows=[dict(r) for r in c.execute('SELECT o.*,u.name actor FROM outgoing o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 300')]
-        for r in rows:r['attachments']=of.sent_metadata(c,r['id'])
+        for r in rows:
+            r['attachments']=of.sent_metadata(c,r['id'])
+            job=c.execute('SELECT checkpoint FROM outlook_upload_jobs WHERE oid=?',(r['id'],)).fetchone()
+            if job:
+                j=json.loads(FERNET.decrypt(job[0]));r['upload_progress']={'completed_files':j['index'],'confirmed_bytes':j['pos']}
+
         return rows
+class Resume(BaseModel): restart:bool=False
+@app.post('/api/outgoing/{oid}/resume')
+def resume(oid:int,v:Resume,u=Depends(user)):
+    with LOCKS['outlook']:
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE');o=c.execute('SELECT * FROM outgoing WHERE id=?',(oid,)).fetchone();job=c.execute('SELECT * FROM outlook_upload_jobs WHERE oid=?',(oid,)).fetchone()
+            if not o or not job or o['status']!='upload_paused' or job['phase'] not in ('new','upload'):raise HTTPException(409,'当前任务不能续传')
+            if o['user_id']!=u['id']:raise HTTPException(403,'仅原发件用户可继续上传')
+            if o['message_id'] is not None:
+                m=getmsg(c,o['message_id'])
+                if m['owner']!=u['id'] or m['status']!='open':raise HTTPException(409,'请先重新取得邮件处理权限')
+        try:cl,addr=client('outlook')
+        except ValueError:raise HTTPException(409,'Outlook 尚未授权')
+        if addr.casefold()!=job['address'].casefold():raise HTTPException(409,'当前 Outlook 账户与原上传账户不一致')
+        journal=ru.Journal(sys.modules[__name__],oid);raw,j=journal.load();cl.upload_journal=journal
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE');c.execute("UPDATE outgoing SET status='sending',error='' WHERE id=?",(oid,));audit(c,u,o['message_id'],'outlook_upload_resume','重新开始' if v.restart else '继续上传')
+        try:
+            if v.restart and j['remote']:
+                from urllib.parse import quote
+                path='/messages/'+quote(j['remote'],safe='');ru.check_draft(cl,path)
+                # Delete the confirmed unsent draft before creating another; uncertain deletion blocks restart.
+                j['phase']='cleanup';journal.save(j);cl.call('DELETE',path);journal.save(ru.initial())
+            cl.send(raw);state='accepted';error=''
+        except ru.Paused as e:state='upload_paused';error=str(e)
+        except Exception:state='unknown';error='远端操作结果待核实，禁止自动重发'
+        with db() as c:
+            c.execute('UPDATE outgoing SET status=?,error=? WHERE id=?',(state,error,oid));audit(c,u,o['message_id'],'send_'+state,'Outlook 续传 #'+str(oid))
+            if state=='accepted':
+                c.execute('DELETE FROM outlook_upload_jobs WHERE oid=?',(oid,))
+                if o['message_id'] is not None:c.execute("UPDATE messages SET status='done' WHERE id=?",(o['message_id'],))
+        return {'id':oid,'status':state,'error':error}
+
 class Resolve(BaseModel): result:str
 @app.post('/api/outgoing/{oid}/resolve')
 def resolve(oid:int,v:Resolve,u=Depends(user)):
@@ -297,6 +344,7 @@ def resolve(oid:int,v:Resolve,u=Depends(user)):
         c.execute('BEGIN IMMEDIATE');o=c.execute('SELECT * FROM outgoing WHERE id=?',(oid,)).fetchone()
         if not o or (o['status']!='unknown' and not(o['status']=='accepted' and v.result=='allow_followup')) or (o['status']=='unknown' and v.result=='allow_followup'):raise HTTPException(409,'记录状态不允许操作')
         state={'confirmed_sent':'accepted','confirmed_not_sent':'failed_confirmed','allow_followup':'accepted_followup'}[v.result];c.execute('UPDATE outgoing SET status=? WHERE id=?',(state,oid));audit(c,u,o['message_id'],'send_resolve',v.result+' #'+str(oid))
+        if state in ('accepted','failed_confirmed'):c.execute('DELETE FROM outlook_upload_jobs WHERE oid=?',(oid,))
         if o['message_id'] is not None and state in ('accepted','accepted_followup'):c.execute('UPDATE messages SET status=? WHERE id=?',('done' if state=='accepted' else 'open',o['message_id']))
     return {'ok':True}
 @app.get('/api/audit')

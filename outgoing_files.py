@@ -29,6 +29,20 @@ def check_limits(provider,files):
     if len(files)>MAX_FILES or sum(f['size'] for f in files)>LIMITS[provider]:
         raise HTTPException(413,f'附件最多 {MAX_FILES} 个，总大小不得超过 {LIMITS[provider]//1024//1024} MiB（当前发件邮箱）')
 
+def copy_forward(c,a,w,u,d):
+    # Copy immutable bytes from the same preferred source as the incoming detail.
+    from mailcore import parse
+    row=c.execute("SELECT raw FROM sources WHERE message_id=? ORDER BY provider='gmail' DESC,remote_id LIMIT 1",(d['message_id'],)).fetchone()
+    if not row:raise HTTPException(409,'原邮件附件不可用')
+    items=parse(row[0])['attachments'];check_limits(d['provider'],[{'size':len(data)} for _,_,data in items])
+    for name,mime,data in items:
+        name=filename(name)
+        if mime.startswith(('message/','multipart/')):mime='application/octet-stream'
+        digest=hashlib.sha256(data).hexdigest()
+        fid=c.execute('INSERT INTO draft_files(draft_id,name,mime,sha256,size,data) VALUES(?,?,?,?,?,?)',(d['id'],name,mime,digest,len(data),data)).lastrowid
+        c.execute('INSERT INTO draft_version_files VALUES(?,?,?)',(d['id'],d['revision'],fid))
+        w.record(c,a,u,d,'draft_attachment_forward',name+' · SHA-256 '+digest)
+
 def for_send(c,d):
     if d is None:return []
     files=metadata(c,d['id'],d['revision']);check_limits(d['provider'],files)

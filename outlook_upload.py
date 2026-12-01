@@ -50,6 +50,9 @@ def large_file(client,path,name,mime,data):
     raise ProviderError('Outlook 未确认附件上传完成')
 
 def send_large(client,raw,on_draft=None):
+    if getattr(client,"upload_journal",None):
+        from resume_upload import send
+        return send(client,raw,client.upload_journal,on_draft)
     from mailcore import ProviderError
     msg=BytesParser(policy=policy.default).parsebytes(raw)
     plain=msg.get_body(preferencelist=('plain',)) if msg.is_multipart() else msg

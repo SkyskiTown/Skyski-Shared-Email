@@ -1,5 +1,5 @@
 """Bounded local previews. Never return executable source as HTML or inline PDF."""
-import base64, io, json, subprocess, sys, threading, warnings, os
+import base64, io, json, subprocess, sys, threading, warnings, os, shutil, tempfile
 from pathlib import Path
 from fastapi import HTTPException
 
@@ -29,7 +29,7 @@ def render(name,data,page):
     try:
         # Process boundary protects the web worker against parser crashes and timeouts.
         # Not a full OS sandbox; keep parser libraries patched.
-        result=subprocess.run([sys.executable,'-I',str(Path(__file__).resolve()),ext,str(page)],input=data,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=18,env={k:v for k,v in os.environ.items() if k in ('PATH','SYSTEMROOT','WINDIR','TEMP','TMP','LANG','LD_LIBRARY_PATH')})
+        result=subprocess.run([sys.executable,'-I',str(Path(__file__).resolve()),ext,str(page)],input=data,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=55 if ext in OFFICE_EXT else 18,env={k:v for k,v in os.environ.items() if k in ('PATH','SYSTEMROOT','WINDIR','TEMP','TMP','LANG','LD_LIBRARY_PATH','OFFICE_LAYOUT_ENABLED','SOFFICE_PATH','PROGRAMFILES','PROGRAMFILES(X86)')})
         if result.returncode!=0 or len(result.stdout)>16*1024*1024:raise HTTPException(422,'附件无法安全渲染，可能损坏、加密或超出预览限制')
         return json.loads(result.stdout)
     except (subprocess.TimeoutExpired, OSError,ValueError):raise HTTPException(422,'附件预览失败，请下载') from None
@@ -75,8 +75,47 @@ def office_text(ext,page,data):
                 if len(lines)>5000:break
         txt='\n'.join(lines);b=txt.encode('utf-8');return {'kind':'text','text':b[:MAX_TEXT].decode('utf-8','ignore'),'truncated':len(b)>MAX_TEXT or len(lines)>5000,'pages':1,'simplified':True}
 
+def office_layout(ext,page,data):
+    # Explicit opt-in: external documents are untrusted and LO is not an OS sandbox.
+    if os.getenv('OFFICE_LAYOUT_ENABLED','false').lower()!='true':return None
+    exe=os.getenv('SOFFICE_PATH') or shutil.which('libreoffice') or shutil.which('soffice')
+    if not exe and os.name=='nt':
+        exe=next((str(p) for p in [Path(os.environ.get('PROGRAMFILES',r'C:\Program Files'))/'LibreOffice/program/soffice.com',Path(os.environ.get('PROGRAMFILES(X86)',r'C:\Program Files (x86)'))/'LibreOffice/program/soffice.com'] if p.is_file()),None)
+    if not exe:return None
+    import zipfile
+    from defusedxml import ElementTree as ET
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        entries=z.infolist();names=[x.filename for x in entries]
+        if len(entries)>5000 or len(set(names))!=len(names) or sum(x.file_size for x in entries)>100*1024*1024:raise ValueError('unsafe package')
+        if '[Content_Types].xml' not in names:return None
+        for f in entries:
+            n=f.filename.lower()
+            if any(p in ('..','') for p in n.rstrip('/').split('/')) or '\\' in n or ':' in n or f.flag_bits&1:raise ValueError('unsafe entry')
+            if any(x in n for x in ('vbaproject','/embeddings/','/activex/','/externallinks/','/macros/','/connections.xml','/querytables/')):raise ValueError('active content')
+            if n.endswith(('.xml','.rels')):
+                if f.file_size>12*1024*1024:raise ValueError('xml size')
+                root=ET.fromstring(z.read(f))
+                for e in root.iter():
+                    tag=e.tag.rsplit('}',1)[-1].lower()
+                    if str(e.get('TargetMode','')).lower()=='external' or tag in ('dde','ddelink','oleobject','externalreference','externaldata','altchunk','attachedtemplate'):
+                        raise ValueError('external or active content')
+                    if tag in ('instrtext','fldsimple') and any(x in ((e.text or '')+' '+str(e.attrib)).upper() for x in ('DDE','INCLUDETEXT','INCLUDEPICTURE','LINK ','DATABASE','HTTP:','HTTPS:','FILE:')):raise ValueError('external field')
+                    if tag=='f' and e.text and any(x in e.text.upper() for x in ('WEBSERVICE','HYPERLINK','RTD(','DDE','[','HTTP:','HTTPS:','FILE:','|')):raise ValueError('external formula')
+    with tempfile.TemporaryDirectory(prefix='inbox-office-') as tmp:
+        root=Path(tmp);profile=root/'profile';user=profile/'user';user.mkdir(parents=True)
+        (user/'registrymodifications.xcu').write_text('<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry"><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item><item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>0</value></prop></item></oor:items>',encoding='utf-8')
+        source=root/('source'+ext);source.write_bytes(data)
+        target=root/'source.pdf'
+        filters={'.docx':'writer_pdf_Export','.xlsx':'calc_pdf_Export','.pptx':'impress_pdf_Export'}
+        opts=json.dumps({'PageRange':{'type':'string','value':'1-100'}},separators=(',',':'))
+        result=subprocess.run([exe,'-env:UserInstallation='+profile.as_uri(),'--headless','--nologo','--nodefault','--norestore','--convert-to','pdf:'+filters[ext]+':'+opts,'--outdir',str(root),str(source)],cwd=tmp,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=35,env={**os.environ,'HOME':tmp,'TMPDIR':tmp,'TEMP':tmp,'TMP':tmp})
+        if result.returncode or not target.is_file() or target.stat().st_size>64*1024*1024:raise ValueError('conversion failed')
+        result=worker('.pdf',page,target.read_bytes());result['office_layout']=True;return result
+
 def worker(ext,page,data):
-    if ext in OFFICE_EXT:return office_text(ext,page,data)
+    if ext in OFFICE_EXT:
+        result=office_layout(ext,page,data)
+        return result if result is not None else office_text(ext,page,data)
     from PIL import Image
     Image.MAX_IMAGE_PIXELS=20_000_000
     warnings.simplefilter('error',Image.DecompressionBombWarning)
@@ -102,7 +141,9 @@ if __name__=='__main__':
     # Linux per-process resource limits; Windows relies on byte/pixel bounds and parent timeout.
     try:
         import resource
-        resource.setrlimit(resource.RLIMIT_AS,(768*1024*1024,768*1024*1024))
-        resource.setrlimit(resource.RLIMIT_CPU,(15,15))
+        limit=(2048 if sys.argv[1] in OFFICE_EXT else 768)*1024*1024
+        resource.setrlimit(resource.RLIMIT_AS,(limit,limit))
+        cpu=40 if sys.argv[1] in OFFICE_EXT else 15
+        resource.setrlimit(resource.RLIMIT_CPU,(cpu,cpu))
     except ImportError:pass
     print(json.dumps(worker(sys.argv[1],int(sys.argv[2]),sys.stdin.buffer.read(MAX_BYTES+1))))

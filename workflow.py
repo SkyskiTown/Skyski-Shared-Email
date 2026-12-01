@@ -176,10 +176,11 @@ def install(a):
                 old=c.execute('SELECT * FROM draft_create_keys WHERE user_id=? AND client_key=?',(u['id'],v.client_key)).fetchone()
                 if old:
                     if old['fingerprint']!=fp:raise HTTPException(409,'创建请求内容已改变，请先恢复原保存请求')
-                    return {'id':old['draft_id'],'revision':1}
+                    return {'id':old['draft_id'],'revision':1,'attachments':of.metadata(c,old['draft_id'],1)}
             owns_message(c,a,u,v.message_id);did=insert(c,a,u,v)
+            if v.message_id is not None and not v.reply:of.copy_forward(c,a,__import__(__name__),u,getdraft(c,did))
             if v.client_key:c.execute('INSERT INTO draft_create_keys VALUES(?,?,?,?)',(u['id'],v.client_key,did,fp))
-            return {'id':did,'revision':1}
+            return {'id':did,'revision':1,'attachments':of.metadata(c,did,1)}
     @app.put('/api/drafts/{did}')
     def edit(did:int,v:Edit,u=Depends(a.user)):
         validate_content(v)

@@ -1,17 +1,15 @@
-Shared Inbox v0.5.0 - 自动化测试报告
-测试环境：Linux，本地 Python 及 Node.js，模拟邮件服务接口。
+Shared Inbox v0.6.0 - 自动化测试报告
+环境：Linux，Python、Node.js、LibreOffice 25.2.3.2。
 
-Python pytest：30 passed（原有 24 项测试 + 新增 6 项测试）。
-新增测试：
-1. Outlook 大附件分片范围、顺序、小附件混合发送、MIME 草稿及回复头。
-2. 上传失败清理草稿、最终发送超时禁止重发、不可信上传 URL 拦截。
-3. PDF 多页、PNG、纯文本及恶意格式/预览上限。
-4. 收件和草稿历史附件预览、登录验证、审计及完整性校验。
-5. Outlook 25 MiB 配置、大附件发件记录远端 ID、重复请求防护。
-6. DOCX/XLSX/PPTX 简化预览及外部 XML 实体拒绝。
-原有 Outlook 容量限制回归测试使用 2 MiB 的临时测试配置，继续覆盖限额检查及完整性保护。
-JavaScript Node 模拟测试：3 passed（自动保存、并发编辑、附件上传互锁）。
-Python compileall 与 Node --check：通过。
-总计：33/33 自动化测试通过。
+Python pytest：34 passed（25.63 秒）。
+原有 30 项回归测试通过，包括原 Windows 原生启动器的 POSIX 集成测试。
+新增 4 项测试：
+1. 原邮件附件继承、权限、幂等、草稿历史版本、审核失效、回复不继承、模拟 Gmail 发件保留原附件。
+2. 转发超限时原子回滚，不留下部分草稿。
+3. 模拟 Outlook 断点、持久化检查点和重启恢复、仅原发件人可继续、最终发送超时不重发、会话 URL 不对外暴露。
+4. 实际使用 LibreOffice 转换 DOCX（第二页）、XLSX、PPTX 为图像版式预览。
+JavaScript Node：3 passed（自动保存、并发编辑、附件上传互锁）。
+Python compileall、JavaScript node --check：通过。
+总计：37/37 自动化测试通过。
 
-未验证：真实 Gmail、Outlook、AI 接口；真实浏览器端到端测试；Windows 实机、Docker 构建及部署；真实上传会话过期及长期稳定性测试。没有实际发送邮件。Office 预览为简化文本提取，不保证原始版式。
+真实 Gmail、Outlook、AI 接口未联调；没有实际发送邮件。Outlook 会话查询兼容性、真实会话过期、真实浏览器端到端测试、Windows 实机、Docker 构建和部署尚未验证。未对 Office 版式进行逐像素一致性检查；LibreOffice 不保证与 Microsoft Office 完全一致。Office 预览默认关闭，启用需要本地 LibreOffice；安全过滤不是完整沙箱。

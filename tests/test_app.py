@@ -519,3 +519,90 @@ def test_office_preview_simplified_and_untrusted_xml():
     bad=pack('word/document.xml','<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>')
     with pytest.raises(HTTPException) as e:p.render('a.docx',bad,1)
     assert e.value.status_code==422
+
+
+def test_forward_inherits_immutable_attachments(clients,monkeypatch):
+    admin,alice,bob=clients
+    mid=a.ingest('gmail','forward-v060',raw(mid='<forward-v060@sample.org>',att=b'original bytes'))
+    assert alice.post(f'/api/messages/{mid}/action',json={'action':'claim'},headers=H).status_code==200
+    content={'message_id':mid,'provider':'gmail','recipient':'dest@example.org','subject':'Fwd: Test','body':'forward','reply':False,'client_key':'forward-key-v060-001'}
+    assert bob.post('/api/drafts',json=content,headers=H).status_code==409
+    created=alice.post('/api/drafts',json=content,headers=H).json();did=created['id'];f=created['attachments'][0]
+    assert created['revision']==1 and f['name']=='data.bin' and len(created['attachments'])==1
+    assert alice.post('/api/drafts',json=content,headers=H).json()==created
+    path=f'/api/drafts/{did}';assert alice.get(path+f'/versions/1/attachments/{f["id"]}').content==b'original bytes'
+    assert alice.post(path+'/action',json={'action':'submit','revision':1},headers=H).status_code==200
+    assert admin.post(path+'/action',json={'action':'approve','revision':1},headers=H).status_code==200
+    assert alice.post(path+f'/attachments/{f["id"]}/remove',json={'revision':1},headers=H).status_code==200
+    assert alice.post(path+'/send',json={'revision':2},headers=H).status_code==409
+    assert alice.get(path+f'/versions/1/attachments/{f["id"]}').content==b'original bytes'
+    assert not alice.post('/api/drafts',json={**content,'reply':True,'client_key':'reply-key-v060-0001'},headers=H).json()['attachments']
+    assert any(r['action']=='draft_attachment_forward' and r['actor']=='alice' for r in admin.get('/api/audit').json())
+    # A new forward has the original attachment and passes it to the sending provider.
+    created2=alice.post('/api/drafts',json={**content,'client_key':'forward-key-v060-002'},headers=H).json();path2=f'/api/drafts/{created2["id"]}'
+    for cli,act in [(alice,'submit'),(admin,'approve')]:assert cli.post(path2+'/action',json={'action':act,'revision':1},headers=H).status_code==200
+    class Fake:
+        def send(self,mime):assert parse(mime)['attachments'][0][2]==b'original bytes'
+    monkeypatch.setattr(a,'client',lambda p:(Fake(),'gmail@example.org'))
+    assert alice.post(path2+'/send',json={'revision':1},headers=H).json()['status']=='accepted'
+
+
+
+def test_forward_limit_atomic(clients,monkeypatch):
+    admin,alice,bob=clients
+    mid=a.ingest('gmail','forward-limit-060',raw(mid='<forward-limit-060@sample.org>',att=b'1234'))
+    assert alice.post(f'/api/messages/{mid}/action',json={'action':'claim'},headers=H).status_code==200
+    monkeypatch.setitem(a.of.LIMITS,'gmail',3)
+    r=alice.post('/api/drafts',json={'message_id':mid,'reply':False,'provider':'gmail','body':'forward'},headers=H)
+    assert r.status_code==413 and alice.get(f'/api/drafts?message_id={mid}').json()==[]
+
+
+def test_resume_across_restart_and_final_timeout(clients,monkeypatch):
+    import outlook_upload as up, resume_upload as ru
+    from mailcore import Client
+    admin,alice,bob=clients;calls=[];ranges=[];mode=['pause'];data=b'x'*(up.CHUNK+19)
+    class R:
+        def __init__(self,j=None,status=200,headers=None):self.j=j;self.status_code=status;self.headers=headers or {}
+        def json(self):return self.j
+    url="https://outlook.office.com/api/AttachmentSessions('s')?token=private"
+    def call(self,method,path,**kw):
+        calls.append((method,path))
+        if path=='/messages':return R({'id':'resume-draft'})
+        if path.endswith('createUploadSession'):return R({'uploadUrl':url,'nextExpectedRanges':['0']})
+        if method=='GET' and path=='/messages/resume-draft':return R({'isDraft':True})
+        if method=='GET' and path.endswith('/attachments'):return R({'value':[]})
+        if path.endswith('/send') and mode[0]=='final_timeout':raise TimeoutError('secret')
+        return R()
+    def put(u,chunk,start,total):
+        assert chunk==data[start:start+len(chunk)];ranges.append(start)
+        if start==up.CHUNK and mode[0]=='pause':raise TimeoutError('secret')
+        return R({'nextExpectedRanges':[str(start+len(chunk))]}) if start+len(chunk)<total else R(status=201,headers={'Location':'ok'})
+    monkeypatch.setattr(Client,'call',call);monkeypatch.setattr(up,'put_range',put);monkeypatch.setattr(ru,'query_session',lambda _:R({'nextExpectedRanges':[str(up.CHUNK)]}));monkeypatch.setattr(a,'client',lambda p:(Client(p,{},lambda _:None),'outlook@example.org'))
+    did=alice.post('/api/drafts',json={'provider':'outlook','recipient':'dest@example.org','subject':'resume','body':'body','reply':False},headers=H).json()['id'];path=f'/api/drafts/{did}'
+    assert alice.post(path+'/attachments',params={'revision':1,'name':'large.bin'},content=data,headers=H).status_code==200
+    for cli,act in [(alice,'submit'),(admin,'approve')]:assert cli.post(path+'/action',json={'action':act,'revision':2},headers=H).status_code==200
+    sent=alice.post(path+'/send',json={'revision':2},headers=H).json();oid=sent['id'];assert sent['status']=='upload_paused' and not any(p.endswith('/send') for _,p in calls)
+    row=next(o for o in alice.get('/api/outgoing').json() if o['id']==oid);assert row['upload_progress']=={'completed_files':0,'confirmed_bytes':up.CHUNK} and 'private' not in str(row)
+    with a.db() as c:
+        job=c.execute('SELECT * FROM outlook_upload_jobs WHERE oid=?',(oid,)).fetchone();assert b'private' not in job['checkpoint'];c.execute("UPDATE outgoing SET status='sending' WHERE id=?",(oid,))
+    a.init(recover=True)
+    resume=f'/api/outgoing/{oid}/resume';assert bob.post(resume,json={},headers=H).status_code==403
+    mode[0]='final_timeout';r=alice.post(resume,json={},headers=H).json();assert r['status']=='unknown'
+    assert ranges==[0,up.CHUNK,up.CHUNK] and calls.count(('POST','/messages'))==1 and calls.count(('POST','/messages/resume-draft/send'))==1
+    a.init(recover=True);assert alice.post(resume,json={},headers=H).status_code==409
+    assert calls.count(('POST','/messages/resume-draft/send'))==1
+
+
+def test_office_real_layout(monkeypatch):
+    import attachment_preview as p,io,shutil
+    if not shutil.which('libreoffice'):pytest.skip('LibreOffice unavailable')
+    from docx import Document
+    from openpyxl import Workbook
+    from pptx import Presentation
+    from pptx.util import Inches
+    monkeypatch.setenv('OFFICE_LAYOUT_ENABLED','true');monkeypatch.delenv('SOFFICE_PATH',raising=False)
+    d=Document();d.add_heading('Layout preview',0);d.add_paragraph('First page');d.add_page_break();d.add_paragraph('Second page')
+    w=Workbook();w.active['A1']='Layout preview';w.active['B2']=42
+    s=Presentation();slide=s.slides.add_slide(s.slide_layouts[6]);slide.shapes.add_textbox(Inches(1),Inches(1),Inches(4),Inches(1)).text='Layout preview'
+    for ext,obj,page in [('docx',d,2),('xlsx',w,1),('pptx',s,1)]:
+        b=io.BytesIO();obj.save(b);r=p.render('real.'+ext,b.getvalue(),page);assert r['kind']=='image' and r['office_layout'] is True and r['pages']>=page
