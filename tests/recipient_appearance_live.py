@@ -1,5 +1,6 @@
 from pathlib import Path
 import os,sys,tempfile,time,threading
+from datetime import datetime, timezone, timedelta
 from email.message import EmailMessage
 from email.utils import formatdate
 from playwright.sync_api import sync_playwright, expect
@@ -10,7 +11,9 @@ with tempfile.TemporaryDirectory() as data:
     os.environ.update(DATA_DIR=data,PUBLIC_URL='http://localhost:8765',AI_MODE='off')
     import app as a
     a.init()
-    with a.db() as c:a.add_user(c,'管理员','demo-password-12345','admin')
+    with a.db() as c:
+        a.add_user(c,'管理员','demo-password-12345','admin')
+        a.add_user(c,'第二位用户','demo-password-12345','agent')
     subjects=['项目资料及进度更新','账户信息变更申请','服务反馈与建议','发票与报销咨询','文件提交确认','补充资料说明','合同附件更新通知','系统维护通知']
     people=['李明','王丽','陈强','李娜','张伟','刘洋','周敏','系统通知']
     body='各位同事：\n\n以下是本项目的最新资料及进度更新，请查收确认：\n\n• 项目资料包（包含需求文档、设计稿及方案说明）\n• 本周进度汇报（含任务完成情况与风险说明）\n• 下一阶段的工作计划\n\n如有问题或需要进一步讨论，请在本邮件下回复，我们将在今天的项目例会上统一沟通。\n\n谢谢！\n\n李明\n产品部'
@@ -111,7 +114,62 @@ with tempfile.TemporaryDirectory() as data:
         page.get_by_role('button',name='取消',exact=True).click()
         expect(page.locator('html')).to_have_attribute('data-skyski-theme','light')
         page.locator('.account-menu summary').evaluate("(e)=>{e.parentElement.open=false}")
+        # Verify the actual browser clock and persistence (direct HTTP required).
+        assert mode=='HTTP real server', 'Full integration requires direct HTTP'
+        page.get_by_label('正文',exact=True).fill('保留草稿并测试外观')
+        expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+        page.locator('.account-menu summary').evaluate("(e)=>{e.parentElement.open=true}")
+        page.get_by_role('button',name='外观设置',exact=True).click()
+        page.get_by_label('显示模式',exact=True).select_option('schedule')
+        page.get_by_label('进入暗黑模式',exact=True).fill('20:00')
+        page.get_by_label('进入浅色模式',exact=True).fill('07:00')
+        page.get_by_role('button',name='保存设置',exact=True).click()
+        # Playwright controls Date without needing to change the runner's system time.
+        tz=timezone(timedelta(hours=8))
+        for hour,minute,want in [(19,59,'light'),(20,0,'dark'),(23,59,'dark'),(0,0,'dark'),(6,59,'dark'),(7,0,'light')]:
+            page.clock.set_fixed_time(datetime(2026,12,2,hour,minute,tzinfo=tz))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(page.locator('html')).to_have_attribute('data-skyski-theme',want)
+        # Validate actual save/reload, then verify settings are not shared with a second account.
+        page.reload()
+        expect(page.locator('#compose')).to_be_visible()
+        expect(page.locator('html')).to_have_attribute('data-skyski-density','compact')
+        page.locator('.account-menu summary').evaluate("(e)=>{e.parentElement.open=true}")
+        page.get_by_role('button',name='外观设置',exact=True).click()
+        expect(page.get_by_label('显示模式',exact=True)).to_have_value('schedule')
+        expect(page.get_by_label('进入暗黑模式',exact=True)).to_have_value('20:00')
+        expect(page.get_by_label('进入浅色模式',exact=True)).to_have_value('07:00')
+        page.get_by_role('button',name='取消',exact=True).click()
+        page.locator('#logout').click()
+        expect(page.locator('#username')).to_be_visible()
+        page.locator('#username').fill('第二位用户')
+        page.locator('#password').fill('demo-password-12345')
+        page.get_by_role('button',name='登录',exact=True).click()
+        expect(page.locator('#compose')).to_be_visible()
+        expect(page.locator('html')).to_have_attribute('data-skyski-theme','light')
+        expect(page.locator('html')).to_have_attribute('data-skyski-density','normal')
+        # Mobile layout is exercised on the real app, not on a static mock.
+        page.set_viewport_size({'width':390,'height':844})
+        page.get_by_role('button',name='项目资料及进度更新',exact=True).click()
+        expect(page.locator('.message-body')).to_be_visible()
+        expect(page.locator('#listpane')).to_be_hidden()
+        page.locator('#attachment-toggle').click()
+        expect(page.locator('#attachment-pane')).to_be_visible()
+        page.locator('#attachment-toggle').click()
+        page.locator('#list-toggle').click()
+        expect(page.locator('#listpane')).to_be_visible()
+        expect(page.locator('.reading-column')).to_be_hidden()
+        page.locator('#compose').click()
+        to=page.get_by_label('收件人',exact=True)
+        to.fill('mobile@example.org')
+        to.press('Enter')
+        expect(page.locator('.recipient-chip.valid')).to_have_count(1)
+        page.get_by_label('主题',exact=True).fill('移动端草稿')
+        page.get_by_label('正文',exact=True).fill('移动端输入与保存测试')
+        expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+        page.screenshot(path=str(OUT/'mobile-compose.png'))
         assert not errors,errors
+        print('PASS: actual scheduled midnight boundaries, persistence across reload, user isolation and mobile compose',flush=True)
         print('PASS: actual recipient chips, rejection, edit, appearance mode, device following, custom palette and density; '+mode,flush=True)
         browser.close()
     server.should_exit=True;th.join(timeout=5)
