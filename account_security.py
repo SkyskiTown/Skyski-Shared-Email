@@ -274,7 +274,7 @@ def install(a):
                 return notification_snapshot(c,uid) if valid else None
         async def stream():
             previous=None;heartbeat=0
-            while not await req.is_disconnected():
+            while not a.STOP.is_set() and not await req.is_disconnected():
                 data=await asyncio.to_thread(snapshot)
                 if data is None:
                     yield 'event: session-ended\ndata: {}\n\n';return

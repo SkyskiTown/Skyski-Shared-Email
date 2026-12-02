@@ -91,7 +91,14 @@ def write_json(path, obj):
     tmp = path.with_name(path.name + '.' + secrets.token_hex(6) + '.tmp')
     try:
         tmp.write_text(json.dumps(obj), encoding='utf-8')
-        os.replace(tmp, path)
+        # Windows readers/antivirus may briefly hold a handle without delete sharing.
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt==19:raise
+                time.sleep(.05)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -162,11 +169,18 @@ def serve(open_browser):
             announced = False
             while not finished.wait(0.25):
                 if read_json(STOP).get('token') == token:
+                    # Signal background workers and SSE streams before Uvicorn drains
+                    # connections, not after its lifespan shutdown.
+                    app.STOP.set()
                     server.should_exit = True
                     return
                 if server.started and not announced:
                     announced = True
-                    write_json(STATE, {'token': token, 'pid': os.getpid(), 'url': public, 'status': 'ready'})
+                    try:
+                        write_json(STATE, {'token': token, 'pid': os.getpid(), 'url': public, 'status': 'ready'})
+                    except OSError:
+                        announced = False
+                        continue
                     print('Ready: ' + public, flush=True)
                     if open_browser:
                         # Do not block the stop monitor if a browser cannot be opened.
@@ -178,8 +192,17 @@ def serve(open_browser):
             if not server.started:
                 raise ValueError('Server did not start. Check the console and port settings.')
         finally:
+            app.STOP.set()
             finished.set(); thread.join()
-            STATE.unlink(missing_ok=True); STOP.unlink(missing_ok=True)
+            # Do not let a transient Windows sharing violation strand a ready marker.
+            for path in (STATE, STOP):
+                for attempt in range(20):
+                    try:
+                        path.unlink(missing_ok=True)
+                        break
+                    except PermissionError:
+                        if attempt==19:raise
+                        time.sleep(.05)
 
 
 def stop():
@@ -192,8 +215,12 @@ def stop():
     write_json(STOP, {'token': token})
     print('Stop requested. Waiting for active requests to finish...', flush=True)
     for _ in range(300):
-        if not running() or read_json(STATE).get('token') != token:
+        if not running():
             print('Server stopped.'); return
+        # A failed/interrupted read is not proof that the service has stopped.
+        current=read_json(STATE).get('token')
+        if current and current!=token:
+            print('Original server stopped; another instance has started.'); return
         time.sleep(.25)
     raise ValueError('Stop not yet confirmed. Check the server console; do not start another instance.')
 

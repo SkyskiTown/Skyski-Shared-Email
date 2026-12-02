@@ -36,14 +36,15 @@ with tempfile.TemporaryDirectory() as data:
             # browser-vendor subscription step to exercise all local code deterministically.
             point=ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
             sub={'endpoint':'https://fcm.googleapis.com/fcm/send/ci-test','keys':{'p256dh':push.b64(point),'auth':push.b64(os.urandom(16))}}
-            page.add_init_script("""(()=>{let sub=null;const data="""+json.dumps(sub)+""";PushManager.prototype.getSubscription=async function(){return sub};PushManager.prototype.subscribe=async function(opts){sub={endpoint:data.endpoint,options:{applicationServerKey:opts.applicationServerKey},toJSON:()=>data,unsubscribe:async()=>{sub=null;return true}};return sub}})()""")
+            page.add_init_script("""(()=>{const data="""+json.dumps(sub)+""";const key='ci-push-subscription';const create=()=>({endpoint:data.endpoint,options:{applicationServerKey:null},toJSON:()=>data,unsubscribe:async()=>{localStorage.removeItem(key);return true}});PushManager.prototype.getSubscription=async function(){return localStorage.getItem(key)?create():null};PushManager.prototype.subscribe=async function(opts){localStorage.setItem(key,'1');return create()}})()""")
             page.goto(base);expect(page.locator('#login-install-app')).to_be_visible()
             manifest=page.evaluate("fetch('/manifest.webmanifest').then(r=>r.json())")
             assert manifest['display']=='standalone' and len(manifest['icons'])==3
-            page.wait_for_function("navigator.serviceWorker.ready.then(r=>!!r.active)")
+            page.wait_for_function("()=>navigator.serviceWorker.ready.then(r=>!!r.active)")
             page.locator('#username').fill('管理员');page.locator('#password').fill('pwa-test-password-123');page.get_by_role('button',name='登录',exact=True).click()
             expect(page.locator('#compose')).to_be_visible()
-            page.wait_for_function('lastEvent !== null && mailCursor !== null')
+            page.wait_for_function('()=>lastEvent !== null && mailCursor !== null')
+            page.wait_for_function('()=>!!navigator.serviceWorker.controller')
             page.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
             page.get_by_role('button',name='启用后台推送',exact=True).click()
             expect(page.get_by_role('button',name='关闭后台推送',exact=True)).to_be_visible()
@@ -53,12 +54,13 @@ with tempfile.TemporaryDirectory() as data:
                 proof=json.loads(a.FERNET.decrypt(row[0]))['proof']
             # A genuine worker-generated notification is already verified by account_security_live.
             # Deliver a synthetic DevTools Push event, using the real worker and Notification API.
-            cdp=ctx.new_cdp_session(page)
+            control=ctx.new_page()
+            cdp=ctx.new_cdp_session(control)
             registrations=[]
             cdp.on('ServiceWorker.workerRegistrationUpdated',lambda e:registrations.extend(e['registrations']))
             cdp.send('ServiceWorker.enable')
-            for _ in range(40):
-                if registrations:break
+            for _ in range(100):
+                if any(r['scopeURL']==base+'/' and not r['isDeleted'] for r in registrations):break
                 page.wait_for_timeout(100)
             reg=next(r for r in registrations if r['scopeURL']==base+'/' and not r['isDeleted'])
             payload={'kind':'mail','uid':1,'mid':999,'proof':proof,'nid':999}
@@ -67,6 +69,16 @@ with tempfile.TemporaryDirectory() as data:
             # SSE and Web Push share the exact same notification identity.
             assert page.evaluate("async()=>workerNotice(await navigator.serviceWorker.ready,{message_id:999},1)")
             assert page.evaluate("async()=> (await (await navigator.serviceWorker.ready).getNotifications()).filter(n=>n.data.mid===999).length")==1
+            # All application tabs are closed when a second push is delivered.
+            page.close()
+            payload['mid']=1000;payload['nid']=1000
+            cdp.send('ServiceWorker.deliverPushMessage',{'origin':base,'registrationId':reg['registrationId'],'data':json.dumps(payload)})
+            page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto(base)
+            page.wait_for_function("async()=> (await (await navigator.serviceWorker.ready).getNotifications()).some(n=>n.data.mid===1000)",timeout=10000)
+            # Simulated PushManager subscription survives tab closure through localStorage.
+            page.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
+            expect(page.get_by_role('button',name='关闭后台推送',exact=True)).to_be_visible(timeout=10000)
             page.get_by_role('button',name='关闭后台推送',exact=True).click()
             expect(page.get_by_role('button',name='启用后台推送',exact=True)).to_be_visible()
             with a.db() as c:assert c.execute('SELECT count(*) FROM push_subscriptions').fetchone()[0]==0

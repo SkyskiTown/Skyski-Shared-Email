@@ -29,8 +29,10 @@ def command(root, action, **kwargs):
     kwargs.setdefault('env',{**__import__('os').environ,'PYTHONIOENCODING':'utf-8'})
     args = [sys.executable, 'windows_deploy.py', action, '--no-browser']
     if action == 'setup' and 'input' in kwargs: args.append('--password-stdin')
+    # stop() deliberately waits up to 75 seconds for safe shutdown of active
+    # requests. Test the real contract, including a separate process exit check.
     return subprocess.run(args, cwd=root,
-                          capture_output=True, text=True, encoding='utf-8', timeout=30, **kwargs)
+                          capture_output=True, text=True, encoding='utf-8', timeout=85 if action=='stop' else 30, **kwargs)
 
 
 def test_native_lifecycle(project):
@@ -60,7 +62,16 @@ def test_native_lifecycle(project):
             request = urllib.request.Request(base+'/api/login', data=b'{"name":"admin","password":"password-test-123"}', headers={'Content-Type':'application/json','X-Inbox-Request':'1','Origin':base})
             with urllib.request.urlopen(request, timeout=5) as r:
                 assert r.status == 200 and 'sid=' in r.headers['Set-Cookie']
-            assert command(root, 'stop').returncode == 0
+                sid=r.headers['Set-Cookie'].split(';',1)[0]
+            # Keep a genuine SSE connection open during shutdown. The service must
+            # close it gracefully instead of waiting for the 60-second drain limit.
+            event_req=urllib.request.Request(base+'/api/events',headers={'Cookie':sid})
+            with urllib.request.urlopen(event_req,timeout=5) as stream:
+                assert b'event: change' in stream.readline()
+                started=time.monotonic()
+                result=command(root, 'stop')
+                assert result.returncode == 0, result.stdout+result.stderr+log.read_text(encoding='utf-8')
+                assert time.monotonic()-started<25, 'Idle SSE prevented prompt shutdown: '+log.read_text(encoding='utf-8')
             assert server.wait(timeout=10) == 0
             assert 'not running' in command(root, 'status').stdout
             assert not state.exists()
