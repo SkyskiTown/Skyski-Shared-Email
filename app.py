@@ -19,6 +19,7 @@ import resume_upload as ru
 import browser_upload as bu, preview_cache as pc
 from outlook_upload import needs_upload
 import account_security as security
+import web_push as push
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 pc.configure(DATA)
@@ -52,6 +53,7 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
         if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
         security.schema(c)
+        push.schema(c)
         workflow.schema(c,recover)
         mail_templates.schema(c)
         ar.schema(c)
@@ -129,6 +131,7 @@ async def lifespan(app):
     init(recover=True); STOP.clear(); threads=[threading.Thread(target=worker,args=(p,),daemon=True) for p in PROVIDERS]
     if workflow.ai_mode() in ('manual','auto'):threads.append(threading.Thread(target=workflow.worker,args=(sys.modules[__name__],),daemon=True))
     threads.append(threading.Thread(target=maintenance,daemon=True))
+    if push.contact(sys.modules[__name__]):threads.append(threading.Thread(target=push.worker,args=(sys.modules[__name__],),daemon=True))
     for t in threads:t.start()
     yield
     STOP.set()
@@ -165,7 +168,8 @@ def login(v:Login,req:Request,resp:Response):
     return security.login(sys.modules[__name__],v.name,v.password,resp)
 @app.post('/api/logout')
 def logout(req:Request,resp:Response,u=Depends(user)):
-    with db() as c: c.execute('DELETE FROM sessions WHERE token=?',(digest(req.cookies['sid']),)); audit(c,u,None,'logout')
+    with db() as c:
+        sid=digest(req.cookies['sid']);c.execute('DELETE FROM push_subscriptions WHERE session_id=? AND user_id=?',(sid,u['id']));c.execute('DELETE FROM sessions WHERE token=?',(sid,));audit(c,u,None,'logout')
     resp.delete_cookie('sid'); return {'ok':True}
 @app.get('/api/me')
 def me(u=Depends(user)):return {**{k:u[k] for k in ('id','name','role')},'must_change_password':bool(u['must_change_password']),'totp_enabled':bool(u['totp_secret'])}
@@ -401,6 +405,7 @@ def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
 security.install(sys.modules[__name__])
+push.install(sys.modules[__name__])
 workflow.install(sys.modules[__name__])
 mail_templates.install(sys.modules[__name__])
 of.install(sys.modules[__name__],workflow)

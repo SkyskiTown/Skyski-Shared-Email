@@ -5,3 +5,4 @@ cryptography>=44,<47
 Pillow>=11.3,<13
 pypdfium2>=4.30,<6
 defusedxml>=0.7.1,<1
+pywebpush>=2.5,<3

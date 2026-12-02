@@ -69,6 +69,7 @@ def login(a,name,password,resp):
             return {'ok':False,'requires_totp':True,'challenge':token}
         return issue_session(c,a,u,resp)
 def revoke(c,uid):
+    c.execute('DELETE FROM push_subscriptions WHERE user_id=?',(uid,))
     c.execute('DELETE FROM sessions WHERE user_id=?',(uid,))
     c.execute('DELETE FROM login_challenges WHERE user_id=?',(uid,))
     c.execute('DELETE FROM oauth WHERE user_id=?',(uid,))
@@ -223,6 +224,7 @@ def install(a):
             if step is None:raise HTTPException(400,'动态验证码错误')
             c.execute('UPDATE users SET totp_secret=totp_pending,totp_pending=NULL,totp_pending_until=0,totp_last=? WHERE id=?',(step,u['id']))
             codes=new_codes(c,u['id'])
+            c.execute('DELETE FROM push_subscriptions WHERE user_id=? AND session_id<>?',(u['id'],digest(req.cookies.get('sid',''))))
             c.execute('DELETE FROM sessions WHERE user_id=? AND token<>?',(u['id'],digest(req.cookies.get('sid',''))))
             c.execute('DELETE FROM login_challenges WHERE user_id=?',(u['id'],))
             a.audit(c,u,None,'totp_enable')
