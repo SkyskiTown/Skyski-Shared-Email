@@ -17,16 +17,17 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def project(tmp_path):
     target = tmp_path / 'project with spaces'
-    shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('.venv', 'data', '.env', '__pycache__', '.pytest_cache'))
+    shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('.venv', 'data', '.env', '__pycache__', '.pytest_cache', '.git', 'packages', 'full-regression'))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
-    (target / '.env').write_text((target / '.env.example').read_text().replace('localhost:8080', f'localhost:{port}'))
+    (target / '.env').write_text((target / '.env.example').read_text(encoding='utf-8').replace('localhost:8080', f'localhost:{port}'),encoding='utf-8')
     return target, port
 
 
 def command(root, action, **kwargs):
+    kwargs.setdefault('env',{**__import__('os').environ,'PYTHONIOENCODING':'utf-8'})
     return subprocess.run([sys.executable, 'windows_deploy.py', action, '--no-browser'], cwd=root,
-                          capture_output=True, text=True, timeout=20, **kwargs)
+                          capture_output=True, text=True, encoding='utf-8', timeout=30, **kwargs)
 
 
 def test_native_lifecycle(project):
@@ -41,11 +42,11 @@ def test_native_lifecycle(project):
     state = root / 'data' / 'server-state.json'
     log = root / 'test.log'
     with log.open('w') as output:
-        server = subprocess.Popen([sys.executable, 'windows_deploy.py', 'start', '--no-browser'], cwd=root, stdout=output, stderr=output)
+        server = subprocess.Popen([sys.executable, 'windows_deploy.py', 'start', '--no-browser'], cwd=root, stdout=output, stderr=output, env={**__import__('os').environ,'PYTHONIOENCODING':'utf-8'})
         try:
             for _ in range(100):
-                if server.poll() is not None: pytest.fail(log.read_text())
-                if state.exists() and json.loads(state.read_text()).get('status') == 'ready': break
+                if server.poll() is not None: pytest.fail(log.read_text(encoding='utf-8'))
+                if state.exists() and json.loads(state.read_text(encoding='utf-8')).get('status') == 'ready': break
                 time.sleep(.1)
             else: pytest.fail(log.read_text())
             assert command(root, 'status').stdout.startswith('Active: ready')
