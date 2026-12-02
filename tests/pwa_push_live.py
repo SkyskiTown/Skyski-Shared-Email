@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as data:
             # browser-vendor subscription step to exercise all local code deterministically.
             point=ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
             sub={'endpoint':'https://fcm.googleapis.com/fcm/send/ci-test','keys':{'p256dh':push.b64(point),'auth':push.b64(os.urandom(16))}}
-            page.add_init_script("""(()=>{const data="""+json.dumps(sub)+""";const key='ci-push-subscription';const create=()=>({endpoint:data.endpoint,options:{applicationServerKey:null},toJSON:()=>data,unsubscribe:async()=>{localStorage.removeItem(key);return true}});PushManager.prototype.getSubscription=async function(){return localStorage.getItem(key)?create():null};PushManager.prototype.subscribe=async function(opts){localStorage.setItem(key,'1');return create()}})()""")
+            ctx.add_init_script("""(()=>{const data="""+json.dumps(sub)+""";const key='ci-push-subscription';const create=()=>({endpoint:data.endpoint,options:{applicationServerKey:null},toJSON:()=>data,unsubscribe:async()=>{localStorage.removeItem(key);return true}});PushManager.prototype.getSubscription=async function(){return localStorage.getItem(key)?create():null};PushManager.prototype.subscribe=async function(opts){localStorage.setItem(key,'1');return create()}})()""")
             page.goto(base);expect(page.locator('#login-install-app')).to_be_visible()
             manifest=page.evaluate("fetch('/manifest.webmanifest').then(r=>r.json())")
             assert manifest['display']=='standalone' and len(manifest['icons'])==3
