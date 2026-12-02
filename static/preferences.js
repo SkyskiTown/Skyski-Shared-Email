@@ -132,7 +132,7 @@ function showAppearance(){
  dialog=document.createElement('dialog');dialog.className='appearance-dialog';dialog.setAttribute('aria-label','外观设置');
  const make=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
  const title=make('h2','外观设置'),desc=make('p','仅影响当前账户在此浏览器中的显示，不改变邮件信纸、附件及发件内容。','muted'),form=make('div','','appearance-form'),error=make('p','','recipient-error'),actions=make('div','','actions');error.setAttribute('aria-live','polite');
- const field=(name,el,parent=form)=>{const l=make('label',name);l.append(el);parent.append(l);return el};
+ const field=(name,el,parent=form)=>{const l=make('label',name);el.setAttribute('aria-label',name);l.append(el);parent.append(l);return el};
  const select=(name,items,val,parent=form)=>{const el=make('select');for(const [v,n] of items){const o=make('option',n);o.value=v;el.append(o)}el.value=val;return field(name,el,parent)};
  const btn=(name,fn,cls='')=>{const b=make('button',name,cls);b.type='button';b.onclick=fn;return b};
  const mode=select('显示模式',[['light','浅色'],['dark','暗黑'],['system','跟随设备'],['schedule','定时切换']],draft.mode);
