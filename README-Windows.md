@@ -1,4 +1,4 @@
-# 协作邮件中心 v0.9.6 - Windows 部署版
+# 协作邮件中心 v0.9.7 - Windows 部署版
 
 本版与原 Docker 版使用相同的邮件处理程序，增加 Windows 原生安装、启动、停止和状态检查脚本。不需要 Docker、WSL 或管理员权限，也不会安装 Windows 系统服务。
 
@@ -61,17 +61,25 @@
 
 请参阅 [README-Workflow.md](README-Workflow.md)。使用 Configure.cmd 设置 AI_MODE、AI_BASE_URL、AI_MODEL 和 AI_API_KEY；AI 默认关闭。升级前请先停止旧版并备份 data 与 .env。新增规则与草稿自动保存见 [README-Rules.md](README-Rules.md)。
 
+## v0.9.7 升级及账户安全
+
+升级前应停止服务，并完整备份原 data 目录（Docker 为原数据卷）、其中的 token.key 及 .env。新版本启动时自动新增账户安全字段及通知表，保留已有用户、邮件、草稿与记录；原有账号默认不启用二步验证。没有新增生产依赖或邮箱授权范围。不得直接使用旧版继续操作已升级数据库，以免绕过新版账户安全限制；如需回退，应恢复升级前的完整备份。
+
+登录后打开“系统设置”，点击“启用浏览器通知”，在浏览器权限提示中选择允许。收到新邮件后，已登录网页自动调用浏览器原生通知，不需要独立的网页通知中心；点击通知可打开邮件。需 HTTPS（本机 localhost 除外），并保留至少一个已登录网页；尚未实现关闭全部网页后的 Web Push。实际通知延迟取决于邮箱同步周期及浏览器、系统设置。
+
+反向代理应禁用 SSE 响应缓冲并允许长连接。具体账户操作见 [账户安全说明](README-Security.md)。
+
 ## 版本和测试范围
 
 本版是 Windows 原生部署版，保留此前版本的 Gmail 优先、Outlook 双向收发、统一去重、多用户及操作记录功能。原版的所有功能限制仍然适用，包括本地归档不修改原邮箱，不提供邮件删除等；发件附件已支持，详见 [附件使用教程](README-Attachments.md)。
 
-Windows Server 2022 的 Python 3.12、3.13 源码及解压部署包启动器测试均通过。尚未逐项人工双击 CMD，真实邮箱授权收发未联调。详见 TEST-Windows.txt。
+Windows Server 2022 的 Python 3.12、3.13 各通过 25 项源码及 3 项解压部署包启动器测试。尚未逐项人工双击 CMD，真实邮箱授权收发未联调。详见 TEST-Windows.txt。
 
 实时上传速度及预计剩余时间无需额外配置，详见 [实时上传速度使用说明](README-Upload-Speed.md)。
 
 ## 实际运行截图
 
-以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.7 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **登录页面（两种部署共用的网页界面）**
 
@@ -84,3 +92,7 @@ Windows Server 2022 的 Python 3.12、3.13 源码及解压部署包启动器测�
 **编辑 HTML 信纸邮件**
 
 ![编辑 HTML 信纸邮件](docs/screenshots/stationery-03-compose-stationery.png)
+
+## 当前版本验证
+
+本说明适用于 v0.9.7。完整自动化回归：64 项 Python 测试、11 项 JavaScript 测试、8 个真实 Chromium 浏览器场景（包含旧版正文测量回退）及 4 个跨平台任务均通过。Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试；Linux Docker 实际构建、初始化、登录、非 root 运行、LibreOffice 及重建后草稿保留均通过。Gmail/Outlook OAuth、收发及 AI 使用模拟接口；未连接真实邮箱或 AI 服务，未进行真实 Windows 桌面系统通知弹窗验证、Windows 10/11 单独实测或生产安全审计。详见 TEST-REPORT.txt。

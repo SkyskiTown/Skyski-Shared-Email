@@ -1,10 +1,10 @@
-# 协作邮件中心 v0.9.6 - 草稿审核与 AI 辅助处理
+# 协作邮件中心 v0.9.7 - 草稿审核与 AI 辅助处理
 
 部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
 ## 下一步计划
 
-真实 Gmail、Outlook 与 AI 服务联调，Windows 实机及 Docker 部署测试，完善规则预览、分类筛选、历史邮件同步、原邮箱归档同步。
+真实 Gmail、Outlook 与 AI 服务联调，Windows 桌面通知显示及长期部署验证，完善规则预览、分类筛选、历史邮件同步、原邮箱归档同步。
 
 ## 草稿与审核
 
@@ -19,6 +19,10 @@
 默认 REQUIRE_REVIEW=true，直接调用原版发件接口也不能绕过审核。保留 REQUIRE_REVIEW=false 作为旧 API 客户端的兼容选项，不建议关闭。新版网页即使关闭该兼容限制，仍采用草稿审核流程。已有直接发送记录不受影响。
 
 发件请求预先记录，草稿与发件记录在同一个数据库事务中关联。服务商接受发件请求后，将关联邮件标为已处理。发件结果不明确时，不自动重试。主管应先在原邮箱确认是否已发送，再在发件记录中处理；确认未发出后，可重新创建草稿并审核，不应直接重发旧草稿。服务商接受请求不等于对方已收到邮件。
+
+## 账户停用与草稿处理
+
+停用用户会撤销旧会话，但不会删除其邮件、草稿或历史记录。主管或管理员可重新分配待处理邮件，新负责人可按原流程接管关联草稿；没有关联邮件的草稿尚不支持转移。切换编辑器时应等待保存完成，若保存失败，可继续编辑或明确选择放弃。详见 [账户安全](README-Security.md)。
 
 ## AI 功能与配置
 
@@ -58,11 +62,11 @@ Docker：在原 Compose 项目目录更新代码及配置模板，保留原 .env
 
 ## 测试范围
 
-Python 58/58、JavaScript 10/10 通过。Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际构建与部署、Linux 后端及真实 Chromium 回归均通过。真实 Gmail、Outlook 及 AI 服务仍未联调；Windows 10/11 桌面环境未单独实测。详见 TEST-REPORT.txt。
+Python 64/64、JavaScript 11/11 通过。Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际构建与部署、Linux 后端及真实 Chromium 回归均通过。真实 Gmail、Outlook 及 AI 服务仍未联调；Windows 10/11 桌面环境未单独实测。详见 TEST-REPORT.txt。
 
 ## 实际运行截图
 
-以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.7 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **阅读邮件及 AI 辅助处理入口**
 
@@ -75,3 +79,7 @@ Python 58/58、JavaScript 10/10 通过。Windows Server 2022 (Python 3.12、3.13
 **草稿提交审核后处于待审核状态**
 
 ![草稿提交审核后处于待审核状态](docs/screenshots/pending-review.png)
+
+## 当前版本验证
+
+本说明适用于 v0.9.7。完整自动化回归：64 项 Python 测试、11 项 JavaScript 测试、8 个真实 Chromium 浏览器场景（包含旧版正文测量回退）及 4 个跨平台任务均通过。Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试；Linux Docker 实际构建、初始化、登录、非 root 运行、LibreOffice 及重建后草稿保留均通过。Gmail/Outlook OAuth、收发及 AI 使用模拟接口；未连接真实邮箱或 AI 服务，未进行真实 Windows 桌面系统通知弹窗验证、Windows 10/11 单独实测或生产安全审计。详见 TEST-REPORT.txt。

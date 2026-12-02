@@ -1,4 +1,4 @@
-# Skyski v0.9.6 安装前提与环境依赖
+# Skyski v0.9.7 安装前提与环境依赖
 
 本说明适用于 Windows 原生版和 Linux Docker 版。两版共用同一套核心程序；无需同时安装两版。安装包不包含 Python、Docker 安装程序或离线依赖包。
 
@@ -61,6 +61,8 @@ SQLite 随 Python 提供，无需独立安装。传递依赖由 pip 自动解析
 - AI：默认关闭，只有启用时才需要可用的兼容 API 地址、模型和 API 密钥，以及服务端联网权限。API 费用和隐私政策由服务商决定。
 - 多人远程访问：配置可信 HTTPS 反向代理、可达域名或合适的证书、准确的 PUBLIC_URL 及相同 OAuth 回调 URI；防火墙允许所需入口，不直接暴露明文 8080。浏览器的附件 SHA-256/断点续传需要 HTTPS 或 localhost 安全上下文。反向代理应允许应用附件请求及合理超时。正式运行需要专用低权限账号、访问控制、可靠备份及足够空间。
 
+- 浏览器通知：需要 HTTPS 或 localhost、浏览器支持 Notifications API 与 Service Worker，并由用户授权；代理应关闭 SSE 缓冲并允许长连接。至少保留一个已登录网页；普通 HTTP 服务器地址不能保证支持通知。TOTP 需要服务器及身份验证器时钟准确。详见 [账户安全](README-Security.md)。
+
 ## 六、安装及验证清单
 
 1. 确认操作系统和架构、运行环境、磁盘空间及 8080 端口。
@@ -80,3 +82,7 @@ SQLite 随 Python 提供，无需独立安装。传递依赖由 pip 自动解析
 ![统一收件箱](docs/screenshots/inbox.png)
 
 ![LibreOffice 版式预览](docs/screenshots/office-preview.png)
+
+## 当前版本验证
+
+本说明适用于 v0.9.7。完整自动化回归：64 项 Python 测试、11 项 JavaScript 测试、8 个真实 Chromium 浏览器场景（包含旧版正文测量回退）及 4 个跨平台任务均通过。Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试；Linux Docker 实际构建、初始化、登录、非 root 运行、LibreOffice 及重建后草稿保留均通过。Gmail/Outlook OAuth、收发及 AI 使用模拟接口；未连接真实邮箱或 AI 服务，未进行真实 Windows 桌面系统通知弹窗验证、Windows 10/11 单独实测或生产安全审计。详见 TEST-REPORT.txt。

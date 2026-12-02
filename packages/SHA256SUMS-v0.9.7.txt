@@ -1,0 +1,2 @@
+ada3db41632c9ae9f2d384b2c74d8a6bbefa7184b7cb30f18b49781ec02056bc  Skyski-Shared-Email-v0.9.7-Linux-Docker.zip
+76b28628aae6c31e3cee89d270c70ce012795917154f97df014e314968eded45  Skyski-Shared-Email-v0.9.7-Windows.zip

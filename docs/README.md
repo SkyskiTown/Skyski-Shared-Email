@@ -1,6 +1,6 @@
-# Skyski v0.9.6 图文说明索引
+# Skyski v0.9.7 图文说明索引
 
-31 张实际运行截图采用相对路径，可离线阅读。图片均为 v0.9.6 实际程序使用测试数据拍摄；上传速度采用测试限速，真实浏览器中断及续传测试已通过。
+34 张实际运行截图采用相对路径，可离线阅读。图片均为 v0.9.7 实际程序使用测试数据拍摄；上传速度采用测试限速，真实浏览器中断及续传测试已通过。
 
 - [README-Attachments.md](../README-Attachments.md)：编辑草稿并上传测试附件（测试传输限速）、邮件附件栏与下载/预览入口。
 - [README-Cache-Upload.md](../README-Cache-Upload.md)：重复打开附件时命中服务器预览缓存、浏览器上传进度及确认速度（测试传输限速）。
@@ -20,6 +20,8 @@
 - [README-Requirements.md](../README-Requirements.md)：安装前提、必需及可选依赖、网络与实测范围。
 
 - [README-Appearance.md](../README-Appearance.md)：收件人色块、暗黑模式及外观设置。
+
+- [README-Security.md](../README-Security.md)：用户停用和恢复、密码重置、二步验证、浏览器原生通知的设置及验证。
 
 ## 截图总览
 
@@ -71,7 +73,6 @@
 
 ![upload-speed](screenshots/upload-speed.png)
 
-
 **收件人地址色块**
 
 ![收件人地址色块](screenshots/recipient-chips.png)
@@ -99,3 +100,15 @@
 **正文自动缩回**
 
 ![正文自动缩回](screenshots/header-body-collapsed.png)
+
+**管理员用户管理**
+
+![管理员用户管理](screenshots/user-management.png)
+
+**账户安全与二步验证**
+
+![账户安全与二步验证](screenshots/account-security.png)
+
+**浏览器通知权限设置**
+
+![浏览器通知权限设置](screenshots/browser-notifications.png)

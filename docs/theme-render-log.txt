@@ -1,4 +1,4 @@
-All 31 current v0.9.6 screenshots; actual Chromium + FastAPI + SQLite, synthetic fixtures; no real mail.
+All 34 current v0.9.7 screenshots; actual Chromium + FastAPI + SQLite, synthetic fixtures; no real mail.
 docs_live.py
 PASS screenshot login
 PASS screenshot inbox
@@ -39,3 +39,7 @@ recipient_appearance_live.py
 PASS: computed dark/custom button states, hover, selected filters and attachment readability
 PASS: actual scheduled midnight boundaries, persistence across reload, user isolation and mobile compose
 PASS: actual recipient chips, rejection, edit, appearance mode, device following, custom palette and density; HTTP real server
+
+account_security_live.py
+PASS: Chromium native notification permission, service worker notifications, deduplication, denied permission and draft preservation
+PASS: actual browser native new-mail notifications and draft preservation, TOTP enrollment/login, recovery codes, disable/enable and forced password reset

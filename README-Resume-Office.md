@@ -1,4 +1,4 @@
-# 协作邮件中心 v0.9.6 - Office 版式、转发附件及断点续传
+# 协作邮件中心 v0.9.7 - Office 版式、转发附件及断点续传
 
 部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
@@ -61,7 +61,7 @@ Linux 实际 LibreOffice 转换及真实浏览器断点续传均通过。Outlook
 
 ## 实际运行截图
 
-以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.7 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **本地 LibreOffice 实际渲染的 DOCX 测试附件**
 
@@ -70,3 +70,7 @@ Linux 实际 LibreOffice 转换及真实浏览器断点续传均通过。Outlook
 **邮件附件栏**
 
 ![邮件附件栏](docs/screenshots/attachments.png)
+
+## 当前版本验证
+
+本说明适用于 v0.9.7。完整自动化回归：64 项 Python 测试、11 项 JavaScript 测试、8 个真实 Chromium 浏览器场景（包含旧版正文测量回退）及 4 个跨平台任务均通过。Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试；Linux Docker 实际构建、初始化、登录、非 root 运行、LibreOffice 及重建后草稿保留均通过。Gmail/Outlook OAuth、收发及 AI 使用模拟接口；未连接真实邮箱或 AI 服务，未进行真实 Windows 桌面系统通知弹窗验证、Windows 10/11 单独实测或生产安全审计。详见 TEST-REPORT.txt。

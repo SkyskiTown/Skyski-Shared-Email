@@ -1,4 +1,4 @@
-# Skyski 协作邮件中心 v0.9.6 - Linux (Docker) 部署版
+# Skyski 协作邮件中心 v0.9.7 - Linux (Docker) 部署版
 
 ## 部署前准备
 
@@ -38,13 +38,21 @@ Dockerfile 包含 LibreOffice Writer、Calc、Impress 和字体。需要版式�
 
 邮箱授权请参阅 [README.md](README.md) 的 Gmail 和 Outlook 授权章节。默认只监听主机回环地址；多人访问应配置 HTTPS 反向代理，不应将 HTTP 端口直接开放到公网。
 
+## v0.9.7 升级及账户安全
+
+升级前应停止服务，并完整备份原 data 目录（Docker 为原数据卷）、其中的 token.key 及 .env。新版本启动时自动新增账户安全字段及通知表，保留已有用户、邮件、草稿与记录；原有账号默认不启用二步验证。没有新增生产依赖或邮箱授权范围。不得直接使用旧版继续操作已升级数据库，以免绕过新版账户安全限制；如需回退，应恢复升级前的完整备份。
+
+登录后打开“系统设置”，点击“启用浏览器通知”，在浏览器权限提示中选择允许。收到新邮件后，已登录网页自动调用浏览器原生通知，不需要独立的网页通知中心；点击通知可打开邮件。需 HTTPS（本机 localhost 除外），并保留至少一个已登录网页；尚未实现关闭全部网页后的 Web Push。实际通知延迟取决于邮箱同步周期及浏览器、系统设置。
+
+反向代理应禁用 SSE 响应缓冲并允许长连接。具体账户操作见 [账户安全说明](README-Security.md)。
+
 ## 数据保存与验证范围
 
 保留原 inbox-data 命名数据卷及 .env，容器内数据路径 /data。应一起备份数据库及加密密钥。Docker 实际构建、管理员初始化、启动、登录、非 root 运行、LibreOffice 可执行文件及重建后草稿数据保留均通过验证。截图不是 Docker 安装过程。
 
 ## 实际运行截图
 
-以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.7 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **登录页面（两种部署共用的网页界面）**
 
@@ -57,3 +65,7 @@ Dockerfile 包含 LibreOffice Writer、Calc、Impress 和字体。需要版式�
 **启用 LibreOffice 后的实际文档预览**
 
 ![启用 LibreOffice 后的实际文档预览](docs/screenshots/office-preview.png)
+
+## 当前版本验证
+
+本说明适用于 v0.9.7。完整自动化回归：64 项 Python 测试、11 项 JavaScript 测试、8 个真实 Chromium 浏览器场景（包含旧版正文测量回退）及 4 个跨平台任务均通过。Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试；Linux Docker 实际构建、初始化、登录、非 root 运行、LibreOffice 及重建后草稿保留均通过。Gmail/Outlook OAuth、收发及 AI 使用模拟接口；未连接真实邮箱或 AI 服务，未进行真实 Windows 桌面系统通知弹窗验证、Windows 10/11 单独实测或生产安全审计。详见 TEST-REPORT.txt。

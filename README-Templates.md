@@ -1,4 +1,4 @@
-# 邮件模板 (v0.9.6 正式版)
+# 邮件模板 (v0.9.7 正式版)
 
 部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
@@ -8,11 +8,11 @@
 
 部署升级前备份 data 和 .env，保留配置；程序启动时自动创建 mail_templates 表。没有新增依赖。Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际构建与部署、Linux 后端及真实 Chromium 回归均通过。真实 Gmail、Outlook 及 AI 服务仍未联调；Windows 10/11 桌面环境未单独实测。详见 TEST-REPORT.txt。
 
-测试：58 项 Python 测试、10 项 JavaScript 测试通过；Chromium 使用实际 FastAPI 后端和临时 SQLite 数据库，通过直接 HTTP 访问验证模板新建、选用、正文保存及回复原主题保留。示例模板是测试数据，不会自动创建到生产数据库。
+测试：64 项 Python 测试、11 项 JavaScript 测试通过；Chromium 使用实际 FastAPI 后端和临时 SQLite 数据库，通过直接 HTTP 访问验证模板新建、选用、正文保存及回复原主题保留。示例模板是测试数据，不会自动创建到生产数据库。正文自动扩展与草稿切换保存保护适用于邮件编辑；当前版本完整测试结果见 TEST-REPORT.txt。
 
 ## 实际运行截图
 
-以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.7 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **模板选择与预览**
 
@@ -37,3 +37,7 @@
 **正文自动缩回**
 
 ![正文自动缩回](docs/screenshots/header-body-collapsed.png)
+
+## 当前版本验证
+
+本说明适用于 v0.9.7。完整自动化回归：64 项 Python 测试、11 项 JavaScript 测试、8 个真实 Chromium 浏览器场景（包含旧版正文测量回退）及 4 个跨平台任务均通过。Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试；Linux Docker 实际构建、初始化、登录、非 root 运行、LibreOffice 及重建后草稿保留均通过。Gmail/Outlook OAuth、收发及 AI 使用模拟接口；未连接真实邮箱或 AI 服务，未进行真实 Windows 桌面系统通知弹窗验证、Windows 10/11 单独实测或生产安全审计。详见 TEST-REPORT.txt。

@@ -1,13 +1,12 @@
-# Skyski Shared Email v0.9.6
+# Skyski Shared Email v0.9.7
 
 v0.9.4: Personal/shared mail templates and HTML stationery, with embedded images and fallback text. Recipient and subject fields in the editor expand and shrink as text wraps; wrapping never adds line breaks to the sent headers. Existing review and autosave rules remain in force.
 
-
-Version 0.9.6 passed automated regression; production security audit and live mailbox integration remain pending.
+Version 0.9.7 passed automated regression; production security audit and live mailbox integration remain pending.
 
 ## Next steps
 
-Validate live Gmail, Outlook and AI integration and long-running operation. Consult the original Chinese README for the version-specific limitations and deployment steps.
+Validate live Gmail, Outlook and AI integration, long-running operation, production security, pagination and background Web Push. Consult the original Chinese README for the version-specific limitations and deployment steps.
 
 ## Version history
 
@@ -26,6 +25,7 @@ Validate live Gmail, Outlook and AI integration and long-running operation. Cons
 - v0.9.4: Personal/shared templates, HTML stationery and auto-growing header fields.
 - v0.9.5: Recipient chips, dark/system/scheduled appearance, custom palettes and Windows initialization fixes.
 - v0.9.6: Auto-growing/shrinking message and template bodies; corrected dark/custom button states.
+- v0.9.7: Account suspension/reactivation, administrator password reset with mandatory password change, TOTP and recovery codes, native browser new-mail notifications, and protected draft navigation.
 
 ## Prerequisites
 
@@ -35,11 +35,25 @@ Windows: 64-bit Windows Server 2022 (tested) or Windows 10/11 (not separately te
 
 Windows: follow README-Windows.md. Docker: follow README-Docker.md and the included compose.yaml. Keep the data directory and .env configuration when upgrading. Never commit real mailbox credentials, tokens or database files.
 
-This English overview is an archival summary, not a complete translation of the Chinese manual.
+This English overview summarizes the current release. The Chinese guides provide detailed deployment and feature instructions.
+
+## Account administration and security
+
+Administrators can suspend/reactivate other accounts or reset their passwords. Existing sessions are revoked; users must change temporary passwords before accessing mail. Password resets do not disable TOTP. Every account can enable authenticator-based TOTP (six digits, 30 seconds), save eight single-use recovery codes, regenerate recovery codes, and disable TOTP with password and a valid second factor. Manual secret entry is supported; online administrative removal of TOTP is not provided.
+
+## Browser notifications
+
+Open System Settings and select Enable browser notifications, then allow the browser’s native site permission prompt. Newly received deduplicated email triggers a native notification, with no separate in-page notification center. The notification contains no subject, sender or body; clicking opens the corresponding email. HTTPS or localhost and an open authenticated page are required; background Web Push after closing all pages is not implemented. Delivery also depends on the mail synchronization interval and operating system settings.
+
+## Upgrade and verification
+
+Stop the service and back up the data directory or original Docker volume, token.key and .env. New account fields and notification tables are created automatically; existing users do not need to be recreated. Do not downgrade against a migrated database; restore the pre-upgrade backup instead. No new production dependencies or provider authorization scopes are required.
+
+64 Python tests, 11 JavaScript tests, eight real Chromium scenarios and four cross-platform jobs passed. Windows Server 2022 (Python 3.12 and 3.13) passed 25 source and three extracted-package tests per version. Docker build and container replacement were exercised. Live mail/AI, actual desktop notification display on Windows, manual CMD double-clicks and independent production security audit remain unverified. See TEST-REPORT.txt and [account security guide (Chinese)](README-Security.md).
 
 ## Actual browser screenshots
 
-Screenshots were captured from the running application using synthetic test data. All screenshots were captured from v0.9.6 using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
+Screenshots were captured from the running application using synthetic test data. All screenshots were captured from v0.9.7 using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
 
 **Unified inbox**
 
@@ -52,8 +66,6 @@ Screenshots were captured from the running application using synthetic test data
 **Auto-growing recipient and subject fields**
 
 ![Auto-growing recipient and subject fields](docs/screenshots/header-expanded.png)
-
-
 
 Version 0.9.5 adds recipient address chips and per-browser appearance controls. See README-Appearance.md.
 
@@ -87,5 +99,14 @@ Message and template body fields automatically grow and shrink, preserve explici
 
 ![Collapsed message body](docs/screenshots/header-body-collapsed.png)
 
+**User management**
 
-Development branch: account disable/reactivation, forced password reset, TOTP with recovery codes and browser-native new-mail notifications. See README-Security.md / README-Security.txt; regression results are tracked in GitHub Actions.
+![User management](docs/screenshots/user-management.png)
+
+**Account security**
+
+![Account security](docs/screenshots/account-security.png)
+
+**Browser notification settings**
+
+![Browser notification settings](docs/screenshots/browser-notifications.png)
