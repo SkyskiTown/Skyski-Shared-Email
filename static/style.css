@@ -103,3 +103,11 @@ html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.tag,#attachment
 html[data-skyski-theme=dark] .recipient-error{color:#ff9aa6}
 html:is([data-skyski-theme=dark],[data-skyski-custom=true]) .recipient-chip button{background:transparent!important;color:white!important}
 html:is([data-skyski-theme=dark],[data-skyski-custom=true]) .recipient-chip button:hover{background:#ffffff22!important}
+
+/* Keep UI font-size controls effective in the existing explicitly sized components. */
+html .mailrow strong,html .message-meta strong{font-size:var(--ui-font,14px)}
+html .read-toolbar button,html .read-toolbar select,html .template-content label,html .recipient-error{font-size:calc(var(--ui-font,14px) - 1px)}
+html .muted,html .mailrow .mail-meta,html .mailrow .owner,html .audit,html #inbox-filters button{font-size:calc(var(--ui-font,14px) - 2px)}
+html .navigation nav button,html .navigation #compose span{font-size:clamp(10px,calc(var(--ui-font,14px) - 3px),15px)}
+html .mail-title{font-size:calc(var(--ui-font,14px) + 10px)}
+@media(max-width:700px){html .mail-title{font-size:calc(var(--ui-font,14px) + 4px)}html .navigation nav button{white-space:normal}html .read-toolbar button{font-size:calc(var(--ui-font,14px) - 2px)}}

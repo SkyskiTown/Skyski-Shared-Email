@@ -83,7 +83,7 @@ function mountRecipients(source){
     if(next.join(', ').length>1000){refreshHint('粘贴内容超出收件人长度上限，未改变已有地址。');return;}
     tokens=next;entry.value='';draw();sync();
   });
-  entry.addEventListener('blur',()=>{if(!composing)commit()});
+  entry.addEventListener('blur',e=>{if(!composing&&!group.contains(e.relatedTarget))commit()});
   group.addEventListener('click',e=>{if(e.target===group&&editable())entry.focus()});
   const observer=new MutationObserver(()=>{entry.disabled=source.disabled;group.classList.toggle('disabled',source.disabled);for(const b of chips.querySelectorAll('button'))b.disabled=source.disabled});
   observer.observe(source,{attributes:true,attributeFilter:['disabled']});
@@ -128,7 +128,7 @@ function setUser(id){
 }
 function showAppearance(){
  if(account===null||dialog?.open)return;
- const saved=normalize(prefs);let draft=normalize(prefs),target=resolveTheme(draft,media.matches,new Date());
+ const dialogAccount=account,saved=normalize(prefs);let draft=normalize(prefs),target=resolveTheme(draft,media.matches,new Date());
  dialog=document.createElement('dialog');dialog.className='appearance-dialog';dialog.setAttribute('aria-label','外观设置');
  const make=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
  const title=make('h2','外观设置'),desc=make('p','仅影响当前账户在此浏览器中的显示，不改变邮件信纸、附件及发件内容。','muted'),form=make('div','','appearance-form'),error=make('p','','recipient-error'),actions=make('div','','actions');error.setAttribute('aria-live','polite');
@@ -148,13 +148,14 @@ function showAppearance(){
  function readOptions(){draft.mode=mode.value;draft.darkAt=darkAt.value;draft.lightAt=lightAt.value;draft.font=Number(font.value);draft.density=density.value;times.hidden=draft.mode!=='schedule'}
  function valid(){if(draft.mode==='schedule'&&(!isTime(draft.darkAt)||!isTime(draft.lightAt)||draft.darkAt===draft.lightAt)){error.textContent='两个切换时间必须有效且不同。';return false;}for(const k of ['light','dark'])if(draft.palettes[k]&&!checkPalette(draft.palettes[k])){error.textContent='文字与背景或白字与强调色的对比度不足，请调整至至少 4.5:1。';return false;}error.textContent='';return true}
  function update(){readOptions();if(valid()){preview=draft;apply()}}
- for(const el of [mode,darkAt,lightAt,font,density])el.addEventListener('change',update);
+ for(const el of [darkAt,lightAt,font,density])el.addEventListener('change',update);
+ mode.addEventListener('change',()=>{readOptions();if(valid()){target=resolveTheme(draft,media.matches,new Date());pick.value=target;loadColors()}update()});
  pick.addEventListener('change',()=>{target=pick.value;loadColors()});
  for(const el of Object.values(inputs))el.addEventListener('input',()=>{draft.palettes[target]=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));update()});
  form.append(btn('恢复当前方案默认配色',()=>{draft.palettes[target]=null;loadColors();update()}));
  let accepted=false;
  actions.append(btn('保存设置',()=>{readOptions();if(!valid())return;prefs=normalize(draft);preview=null;let persisted=true;try{localStorage.setItem('skyski.appearance.v1:'+account,JSON.stringify(prefs))}catch{persisted=false}accepted=true;apply();dialog.close();if(!persisted)window.alert('浏览器禁止保存设置，本次会话仍生效。')},'primary'),btn('取消',()=>dialog.close()),btn('全部恢复默认',()=>{draft=fresh();mode.value=draft.mode;darkAt.value=draft.darkAt;lightAt.value=draft.lightAt;font.value=draft.font;density.value=draft.density;loadColors();update()}));
- dialog.append(title,desc,form,error,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{if(!accepted)prefs=saved;preview=null;apply();dialog.remove();dialog=null},{once:true});loadColors();update();dialog.showModal();
+ dialog.append(title,desc,form,error,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{if(!accepted&&account===dialogAccount)prefs=saved;preview=null;apply();dialog.remove();dialog=null},{once:true});loadColors();update();dialog.showModal();
 }
 media.addEventListener('change',()=>apply());setInterval(()=>apply(),15000);document.addEventListener('visibilitychange',()=>apply());apply();
 
