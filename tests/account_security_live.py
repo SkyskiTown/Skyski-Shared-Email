@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as data:
                 page.goto(base);page.locator('#username').fill(name);page.locator('#password').fill(password);page.get_by_role('button',name='登录',exact=True).click()
                 if second:
                     expect(page.locator('#verifyform')).to_be_visible();expect(page.locator('#workspace')).to_be_hidden()
-                    page.get_by_label('动态验证码或恢复码',exact=True).fill(second);page.get_by_role('button',name='验证并登录',exact=True).click()
+                    page.locator('#login-code').fill(second);page.get_by_role('button',name='验证并登录',exact=True).click()
                 if forced:expect(page.locator('#forced-password')).to_be_visible()
                 else:expect(page.locator('#compose')).to_be_visible()
             def security(page):
@@ -135,8 +135,11 @@ with tempfile.TemporaryDirectory() as data:
             agent.locator('#forced-current').fill(temp);agent.locator('#forced-new').fill(final);agent.locator('#forced-confirm').fill(final)
             agent.get_by_role('button',name='修改密码并重新登录').click();expect(agent.locator('#username')).to_be_visible()
             login(agent,'协作者',final,codes[3]);security(agent)
-            agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(final);agent.get_by_label('动态验证码或恢复码',exact=True).fill(codes[4]);agent.get_by_role('button',name='关闭二步验证').click()
+            agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(final);agent.get_by_role('dialog',name='账户安全').get_by_label('动态验证码或恢复码',exact=True).fill(codes[4]);agent.get_by_role('button',name='关闭二步验证').click()
             expect(agent.locator('#username')).to_be_visible();login(agent,'协作者',final)
+            security(agent)
+            expect(agent.get_by_text('未启用。使用身份验证器应用生成六位动态验证码，额外保护账户。',exact=True)).to_be_visible()
+            agent.get_by_role('button',name='关闭',exact=True).click()
             assert not errors,errors
             print('PASS: actual browser native new-mail notifications and draft preservation, TOTP enrollment/login, recovery codes, disable/enable and forced password reset',flush=True)
             browser.close()

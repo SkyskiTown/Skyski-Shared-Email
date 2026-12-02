@@ -92,7 +92,18 @@ const aiStates={none:'未分析',queued:'排队中',running:'分析中',done:'�
 async function showAssistance(root,m,epoch=viewEpoch){let [cfg,j,rows]=await Promise.all([api('/workflow'),api('/messages/'+m.id+'/ai'),api('/drafts?message_id='+m.id)]);if(selected!==m.id||epoch!==viewEpoch)return;let block=E('section','','assist-section');block.append(E('h3','AI 辅助处理'),E('p',aiStates[j.state]||j.state,'muted'));if(j.state==='done'){block.append(E('p','类别：'+(j.category_label||j.category)+' · 优先级：'+({low:'低',normal:'普通',high:'高'}[j.priority]||j.priority)),E('pre',j.summary))}if(j.error)block.append(E('p',j.error));if(cfg.ai_ready&&m.status==='open'&&(m.owner===me.id||manager())&&['none','error'].includes(j.state))block.append(button('AI 分析并生成建议',async()=>{if(!confirm('邮件发件人、主题及部分正文将传至配置的 AI 服务。继续？'))return;await api('/messages/'+m.id+'/ai','POST',{});await showMail(m.id)}));block.append(button('刷新 AI 状态',()=>showMail(m.id)));if(!cfg.ai_ready)block.append(E('p','AI 未启用或尚未配置','muted'));block.append(E('h3','关联草稿'));for(let x of rows)block.append(button((x.subject||'（无主题）')+' · '+draftState(x)+(x.origin==='ai'?' · AI':''),()=>showDraft(x.id)));root.append(block)}
 async function editor(m=null,reply=false){if(!await leaveEditor())return;if(['users','rules','policy'].includes(mode)){mode='drafts';await loadList()}let provider='gmail';if(m&&!reply){let total=m.attachments.reduce((n,f)=>n+f.size,0);if(m.attachments.length>20||total>attachmentLimit('outlook'))throw Error('原附件超过系统容量或数量限制，无法完整转发；请下载并另行处理。');if(total>attachmentLimit('gmail')){if(!confirm('原附件超过 Gmail 上限，改用 Outlook 转发？'))return;provider='outlook'}}++viewEpoch;selected=null;renderDraftEditor({message_id:m?.id||null,provider,recipient:reply?m.reply_to:'',subject:m?(reply?(m.subject.toLowerCase().startsWith('re:')?'':'Re: '):'Fwd: ')+m.subject:'',body:m&&!reply?'\n\n---------- 转发邮件 ----------\n发件人：'+m.sender+'\n主题：'+m.subject+'\n\n'+m.body:'',reply})}
 function newKey(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
-async function leaveEditor(){let ed=activeEditor;if(!ed)return true;if(ed.submitting)return false;if(ed.leaving)return false;ed.leaving=true;try{await ed.flush();ed.close();return true}catch(e){notice(e.message);if(confirm('草稿尚未保存。确定放弃未保存的修改并离开？')){ed.close();return true}return false}finally{ed.leaving=false}}
+async function leaveEditor(){
+ let ed=activeEditor;if(!ed)return true;if(ed.submitting||ed.leaving)return false;
+ ed.leaving=true;
+ // Freeze the departing editor while its last save finishes. Without this, the
+ // user can type into a form that is about to disappear or click Compose too early.
+ const detail=$('detail'),attachments=$('attachment-content'),compose=$('compose');
+ const wasInert=detail.inert,filesInert=attachments?.inert,composeDisabled=compose?.disabled;
+ detail.inert=true;if(attachments)attachments.inert=true;if(compose)compose.disabled=true;
+ try{await ed.flush();ed.close();return true}
+ catch(e){notice(e.message);if(confirm('草稿尚未保存。确定放弃未保存的修改并离开？')){ed.close();return true}return false}
+ finally{detail.inert=!!wasInert;if(attachments)attachments.inert=!!filesInert;if(compose)compose.disabled=!!composeDisabled;ed.leaving=false}
+}
 window.addEventListener('beforeunload',e=>{if((activeEditor?.dirty()||activeEditor?.submitting)){e.preventDefault();e.returnValue=''}});
 const attachmentLimit=p=>p==='outlook'?25*1024*1024:20*1024*1024;
 function fileSize(n){return n<1024?n+' B':n<1024*1024?(n/1024).toFixed(1)+' KiB':(n/1024/1024).toFixed(2)+' MiB'}

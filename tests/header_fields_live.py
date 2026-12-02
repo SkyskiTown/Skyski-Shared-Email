@@ -93,7 +93,13 @@ with tempfile.TemporaryDirectory() as data:
         expect(body).to_have_value(long_body);assert height(body)>initial_body+400;fits(body)
         body.fill('');assert abs(height(body)-initial_body)<3
         page.get_by_role('button',name='收件箱',exact=True).click()
+        # The navigation must finish saving and close the previous editor first.
+        expect(page.get_by_role('heading',name='请选择邮件',exact=True)).to_be_visible(timeout=10000)
+        expect(page.get_by_role('button',name='项目资料及进度更新',exact=True)).to_be_visible()
+        expect(page.locator('#compose')).to_be_enabled()
         page.locator('#compose').click()
+        expect(page.get_by_role('heading',name='新建邮件',exact=True)).to_be_visible()
+        expect(body).to_have_value('')
         recipients=', '.join(f'project-team-member-{i}@example.org' for i in range(1,13))
         long_subject='关于项目资料提交、工作进度、后续维护与协作安排的相关通知（请各部门核对并回复）'*7
         to.fill(recipients);subject.fill(long_subject);body.fill('您好，请查收本次项目资料。')

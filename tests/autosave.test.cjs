@@ -81,3 +81,18 @@ test('Outlook polling clears stale estimates on connection error, then rebaselin
  await h.run('clock=4000;current.uploaded_bytes=800;tick()');assert.match(h.run('root.children.at(-1).textContent'),/200 B\/s/);
  await h.run('clock=5000;current.phase="accepted";current.status="accepted";current.uploaded_bytes=1000;tick()');assert.equal(h.run('cleared'),true);assert.match(h.run('root.children[0].textContent'),/已接受/);
 });
+
+test('leaving an unsaved editor freezes its controls until persistence completes',async()=>{
+ const h=harness();h.fields[3].input('last saved before leaving');h.run('slow=true');
+ const pending=h.run('leaveEditor()');
+ assert.equal(h.detail.inert,true);
+ assert.equal(await h.run('leaveEditor()'),false);
+ while(!h.run('release!==null'))await new Promise(r=>setTimeout(r,1));
+ h.run('release()');assert.equal(await pending,true);
+ assert.equal(h.run('server.body'),'last saved before leaving');
+ assert.equal(h.detail.inert,false);assert.equal(h.run('activeEditor'),null);
+ const failed=harness();failed.fields[3].input('retain on error');failed.run('failOnce=true');
+ assert.equal(await failed.run('leaveEditor()'),false);
+ assert.equal(failed.detail.inert,false);assert.equal(failed.run('activeEditor.dirty()'),true);
+ await failed.run('leaveEditor()');assert.equal(failed.run('server.body'),'retain on error');
+});
