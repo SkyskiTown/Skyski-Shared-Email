@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory() as data:
             assert admin.evaluate("Notification.permission")!='granted'
             agent.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
             agent.get_by_role('button',name='浏览器通知：已允许',exact=True).click()
+            agent.screenshot(path=str(OUT/'browser-notifications.png'))
             agent.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=false}')
             agent.wait_for_function("navigator.serviceWorker.ready.then(r=>!!r.active)")
             m=EmailMessage();m['From']='sender@example.org';m['To']='team@example.org';m['Subject']='实时通知验证';m['Message-ID']='<notify@sample.org>';m.set_content('测试通知')

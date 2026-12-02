@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 paths=subprocess.check_output(["git","ls-files","-z"],cwd=root).decode().split("\0")
 out=root/"packages";out.mkdir(exist_ok=True)
 for platform in ("Windows","Linux-Docker"):
-    archive=out/f"Skyski-Shared-Email-v0.9.6-{platform}.zip"
+    archive=out/f"Skyski-Shared-Email-v0.9.7-{platform}.zip"
     with zipfile.ZipFile(archive,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for name in sorted(filter(None,paths)):
             if name.startswith(("packages/",".github/","scripts/")):continue

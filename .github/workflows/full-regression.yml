@@ -35,6 +35,7 @@ jobs:
           python -m pytest -ra
           node --check static/preferences.js
           node --check static/app.js
+          node --check static/notification-worker.js
           node --test tests/*.test.cjs
           python tests/provider_sync_live.py
       - name: All real browser scenarios
@@ -85,7 +86,7 @@ jobs:
       - name: Test packaged Windows launcher from clean extraction
         shell: pwsh
         run: |
-          Expand-Archive -LiteralPath packages/Skyski-Shared-Email-v0.9.6-Windows.zip -DestinationPath "$env:RUNNER_TEMP\Skyski test package"
+          Expand-Archive -LiteralPath packages/Skyski-Shared-Email-v0.9.7-Windows.zip -DestinationPath "$env:RUNNER_TEMP\Skyski test package"
           Set-Location "$env:RUNNER_TEMP\Skyski test package"
           python -m venv .venv
           .\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
@@ -107,6 +108,6 @@ jobs:
       - name: Build and run actual Linux Docker package
         run: |
           mkdir "$RUNNER_TEMP/skyski-docker"
-          unzip -q packages/Skyski-Shared-Email-v0.9.6-Linux-Docker.zip -d "$RUNNER_TEMP/skyski-docker"
+          unzip -q packages/Skyski-Shared-Email-v0.9.7-Linux-Docker.zip -d "$RUNNER_TEMP/skyski-docker"
           cd "$RUNNER_TEMP/skyski-docker"
           python tests/docker_live.py

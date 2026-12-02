@@ -3,7 +3,7 @@ from pathlib import Path
 import zipfile, re, subprocess
 root=Path(__file__).resolve().parents[1]
 for platform in ('Windows','Linux-Docker'):
-    path=root/'packages'/f'Skyski-Shared-Email-v0.9.6-{platform}.zip'
+    path=root/'packages'/f'Skyski-Shared-Email-v0.9.7-{platform}.zip'
     with zipfile.ZipFile(path) as z:
         names=set(z.namelist())
         assert z.testzip() is None
