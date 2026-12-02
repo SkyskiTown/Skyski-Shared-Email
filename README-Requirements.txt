@@ -40,7 +40,8 @@ docker info
 fastapi | >=0.115,<1 | Web API
 uvicorn | >=0.34,<1 | ASGI 服务
 requests | >=2.32,<3 | 邮箱及 AI HTTP API
-cryptography | >=44,<47 | 凭据加密
+cryptography | >=50.0.2,<51 | 凭据加密、VAPID 密钥
+pywebpush | >=2.5.0,<2.6 | Web Push 加密及发送
 Pillow | >=11.3,<13 | 图像处理
 pypdfium2 | >=4.30,<6 | PDF 页面渲染
 defusedxml | >=0.7.1,<1 | XML 安全解析

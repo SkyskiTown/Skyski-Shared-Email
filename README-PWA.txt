@@ -19,3 +19,5 @@ Web Push 后台通知与 PWA 安装 (开发版)
 服务端和浏览器都需要能连接对应推送服务: Chrome/部分 Chromium 使用 Google FCM, Edge 可能使用 Microsoft WNS, Firefox 使用 Mozilla Autopush, Safari 使用 Apple 推送服务. 服务器只接受明确允许的 HTTPS 推送域名, 禁止重定向. 大陆网络中 FCM 可能不可达; 不能保证所有设备都能收到后台推送. 关闭浏览器进程, 操作系统限制后台运行, 勿扰模式及关机也会影响通知. 没有新增第三方邮件内容传输, 但推送服务仍会处理加密载荷及投递元数据. 
 
 新增后端测试, 实际 Chromium PWA 和 Service Worker 测试. CI 不接入真实厂商推送服务器, 订阅及后台投递使用模拟服务或 DevTools 注入, 原生通知调用使用实际浏览器; Chrome/Edge/Firefox/Safari 真正关闭网页后的外部服务投递, 移动端安装及大陆网络可达性仍需设备联调. 当前仅为 develop 开发版本, 正式版仍为 v0.9.7. 
+
+开发版依赖要求: pywebpush 2.5.x 要求 cryptography 至少 47.0.0, 本项目将加密库版本范围更新为 >=50.0.2,<51. Windows 应重新运行 Install.cmd 更新依赖, Docker 应重新构建. 升级时不需要重新生成现有 token.key 或 VAPID 密钥. 兼容性以本次完整回归结果为准.
