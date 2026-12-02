@@ -1,11 +1,13 @@
-# Skyski 协作邮件中心 v0.9.5
+# Skyski 协作邮件中心 v0.9.6
+
+v0.9.6：正文输入框默认保留 140px 最小高度，输入或粘贴长文时自动向下增高，删除内容时自动缩回，不设固定最大高度；由整个邮件编辑区域滚动。新建、回复、转发、重新编辑草稿和模板编辑均适用。窗口宽度及字号变化时重新适应。正文的真实换行、自动保存、审核及发送逻辑不变。修复暗黑模式及自定义配色中的按钮样式冲突，统一普通、悬停、选中、禁用、主要操作按钮及附件栏颜色；保留默认浅色配色和收件人蓝红标签。
 
 v0.9.5 新增收件人智能地址色块、暗黑模式与自定义外观，并修复 Windows 安装初始化问题。详见 [外观设置](README-Appearance.md)。
 
 v0.9.4 新增个人及共享邮件模板、HTML 邮件信纸（含内嵌背景图），以及收件人和主题输入框随内容自动增高及缩回功能。自动换行只影响界面显示，不会在发送的邮件头中加入换行符。草稿自动保存及审核机制保持不变。详见 README-Templates.md 和 README-Stationery.md。
 
 
-可自行部署的 v0.9.5 版本。Gmail 为默认发件邮箱及重复邮件首选显示来源，Outlook 可独立收件和发件。所有处理人员使用各自的本地账号登录。
+可自行部署的 v0.9.6 版本。Gmail 为默认发件邮箱及重复邮件首选显示来源，Outlook 可独立收件和发件。所有处理人员使用各自的本地账号登录。
 
 ## 下一步计划
 
@@ -45,7 +47,7 @@ v0.9.4 新增个人及共享邮件模板、HTML 邮件信纸（含内嵌背景�
 
 ## 安装与部署
 
-Windows 原生版与 Linux (Docker) 版共享核心代码及网页界面。请下载与你的运行环境对应的部署包。GitHub [v0.9.5 Release](https://github.com/SkyskiTown/Skyski-Shared-Email/releases/tag/v0.9.5) 和 packages 目录提供两个平台 ZIP；若从源码构建，可运行 `python scripts/build_packages.py`（需要 Git 和 Python）。
+Windows 原生版与 Linux (Docker) 版共享核心代码及网页界面。请下载与你的运行环境对应的部署包。GitHub [v0.9.6 Release](https://github.com/SkyskiTown/Skyski-Shared-Email/releases/tag/v0.9.6) 和 packages 目录提供两个平台 ZIP；若从源码构建，可运行 `python scripts/build_packages.py`（需要 Git 和 Python）。
 
 - [Windows 原生部署](README-Windows.md)：安装 Python 3.12/3.13 后运行 Install.cmd、Configure.cmd 与 Start.cmd。
 - [Linux (Docker) 部署](README-Docker.md)：安装 Docker 与 Compose v2 后配置 `.env`、构建镜像、初始化管理员并启动。
@@ -115,7 +117,7 @@ Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际�
 
 ## 实际运行截图
 
-以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **统一收件箱**
 
@@ -152,3 +154,11 @@ v0.9.5 新增收件人地址色块、暗黑模式、定时切换及自定义外�
 **自定义外观**
 
 ![自定义外观](docs/screenshots/appearance-custom.png)
+
+**正文自动增高**
+
+![正文自动增高](docs/screenshots/header-body-expanded.png)
+
+**正文自动缩回**
+
+![正文自动缩回](docs/screenshots/header-body-collapsed.png)

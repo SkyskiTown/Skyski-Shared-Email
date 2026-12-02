@@ -1,10 +1,10 @@
-# Skyski v0.9.5 图文说明索引
+# Skyski v0.9.6 图文说明索引
 
-29 张实际运行截图采用相对路径，可离线阅读。图片均为 v0.9.5 实际程序使用测试数据拍摄；上传速度采用测试限速，真实浏览器中断及续传测试已通过。
+31 张实际运行截图采用相对路径，可离线阅读。图片均为 v0.9.6 实际程序使用测试数据拍摄；上传速度采用测试限速，真实浏览器中断及续传测试已通过。
 
 - [README-Attachments.md](../README-Attachments.md)：编辑草稿并上传测试附件（测试传输限速）、邮件附件栏与下载/预览入口。
 - [README-Cache-Upload.md](../README-Cache-Upload.md)：重复打开附件时命中服务器预览缓存、浏览器上传进度及确认速度（测试传输限速）。
-- [README-Interface.md](../README-Interface.md)：收件箱、邮件阅读及折叠后的邮件列表、独立展开附件栏、收件人及主题自动增高、删除多余内容后自动缩回。
+- [README-Interface.md](../README-Interface.md)：收件箱、邮件阅读及折叠后的邮件列表、独立展开附件栏、收件人、主题及正文自动增高、删除内容后自动缩回。
 - [README-Large-Preview.md](../README-Large-Preview.md)：文本附件在线预览、LibreOffice 版式预览、浏览器至服务器的附件上传示例（非 Outlook 远端传输）。
 - [README-Resume-Office.md](../README-Resume-Office.md)：本地 LibreOffice 实际渲染的 DOCX 测试附件、邮件附件栏。
 - [README-Rules.md](../README-Rules.md)：自定义 AI 分类规则、邮件自动处理规则、草稿自动保存状态。
@@ -13,7 +13,7 @@
 - [README-Upload-Speed.md](../README-Upload-Speed.md)：真实服务器确认分片后的实时速度及预计剩余时间（测试传输限速）。
 - [README-Windows.md](../README-Windows.md)：登录页面（两种部署共用的网页界面）、登录后的收件箱、编辑 HTML 信纸邮件。
 - [README-Workflow.md](../README-Workflow.md)：阅读邮件及 AI 辅助处理入口、草稿自动保存、草稿提交审核后处于待审核状态。
-- [README.md](../README.md)：统一收件箱、邮件阅读界面、HTML 信纸设计器、收件人及主题自动扩展。
+- [README.md](../README.md)：统一收件箱、邮件阅读界面、HTML 信纸设计器、收件人、主题及正文自动扩展。
 - [README.en.md](../README.en.md)：Unified inbox、HTML stationery designer、Auto-growing recipient and subject fields。
 - [README-Docker.md](../README-Docker.md)：登录页面（两种部署共用的网页界面）、登录后的收件箱、启用 LibreOffice 后的实际文档预览。
 
@@ -91,3 +91,11 @@
 **移动端编辑**
 
 ![移动端编辑](screenshots/mobile-compose.png)
+
+**正文自动增高**
+
+![正文自动增高](screenshots/header-body-expanded.png)
+
+**正文自动缩回**
+
+![正文自动缩回](screenshots/header-body-collapsed.png)

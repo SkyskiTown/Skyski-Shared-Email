@@ -1,4 +1,4 @@
-# 收件人地址标签与外观设置（v0.9.5）
+# 收件人地址标签与外观设置（v0.9.6）
 
 ## 收件人
 
@@ -16,7 +16,7 @@ Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际�
 
 ## 实际运行截图
 
-以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **收件人地址色块**
 
@@ -37,3 +37,15 @@ Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际�
 **移动端编辑**
 
 ![移动端编辑](docs/screenshots/mobile-compose.png)
+
+## v0.9.6 更新
+
+修复暗黑模式及自定义配色中的按钮样式冲突，统一普通、悬停、选中、禁用、主要操作按钮及附件栏颜色；保留默认浅色配色和收件人蓝红标签。
+
+**正文自动增高**
+
+![正文自动增高](docs/screenshots/header-body-expanded.png)
+
+**正文自动缩回**
+
+![正文自动缩回](docs/screenshots/header-body-collapsed.png)

@@ -1,4 +1,4 @@
-# Skyski 协作邮件中心 v0.9.5 - Linux (Docker) 部署版
+# Skyski 协作邮件中心 v0.9.6 - Linux (Docker) 部署版
 
 ## 部署前准备
 
@@ -44,7 +44,7 @@ Dockerfile 包含 LibreOffice Writer、Calc、Impress 和字体。需要版式�
 
 ## 实际运行截图
 
-以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+以下为 v0.9.6 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **登录页面（两种部署共用的网页界面）**
 

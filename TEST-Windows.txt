@@ -1,6 +1,6 @@
-Skyski v0.9.5 Windows 原生部署验证
+Skyski v0.9.6 Windows 原生部署验证
 Windows Server 2022 64 位, Python 3.12 与 3.13.
-两种 Python 分别通过 19 项源码及 3 项解压包测试.
-UTF-8 配置、管理员初始化、密码确认、重复安装保留数据、启动、状态、重复启动保护、登录及停止均已验证.
+各 19 项源码及 3 项解压部署包测试通过.
+管理员初始化、UTF-8 配置、重复安装、启动、状态、重复启动保护、登录及停止已验证.
 未单独实测 Windows 10/11 桌面, 未人工逐项双击 CMD 或真实邮箱联调.
-记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46786147635
+本次记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46792960906

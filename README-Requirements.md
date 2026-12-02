@@ -1,4 +1,4 @@
-# Skyski v0.9.5 安装前提与环境依赖
+# Skyski v0.9.6 安装前提与环境依赖
 
 本说明适用于 Windows 原生版和 Linux Docker 版。两版共用同一套核心程序；无需同时安装两版。安装包不包含 Python、Docker 安装程序或离线依赖包。
 

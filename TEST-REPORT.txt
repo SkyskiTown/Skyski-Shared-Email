@@ -1,12 +1,11 @@
-Skyski v0.9.5 完整回归验证
-已验证功能基线: 17a3fbbd2092ef29b3207bc19ab2981c0a663b9f
-通过记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46786147635
+Skyski v0.9.6 完整回归验证
+本次完整回归及发布记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46792960906
 Linux Python: 58/58; JavaScript: 10/10.
-6 组真实 Chromium 端到端测试全部通过, 直接 HTTP 访问实际后端.
-Windows Server 2022 Python 3.12: 19 项源码及 3 项解压包测试通过.
-Windows Server 2022 Python 3.13: 19 项源码及 3 项解压包测试通过.
-Linux Docker: 实际构建、初始化、登录、非 root 运行、LibreOffice、重建容器后保留草稿.
-模拟 OAuth: 权限、state、凭据加密、令牌刷新、分页、去重与退出.
-实际浏览器: 邮件列表、预览缓存、Office 版式、规则、草稿、上传中断续传、模板、信纸、地址色块、外观设置、定时切换、用户隔离及移动端.
+真实 Chromium: 登录、收件、阅读、预览缓存、实际 LibreOffice、规则、自动保存、审核、附件中断续传、模板、信纸、收件人色块、主题及正文自动增高缩回、移动布局与外观设置.
+正文专项: 长正文及真实换行保存, 清空缩回, 窗口宽度适配, 草稿重开, 回复、转发、模板编辑及插入, 浏览器旧版测量回退.
+暗黑/自定义外观: 实际按钮计算样式、对比度、悬停和选中状态验证.
+Windows Server 2022 Python 3.12 与 3.13: 各 19 项源码及 3 项解压包启动器测试.
+Linux Docker: 实际镜像构建、初始化、登录、非 root 用户、LibreOffice、重建容器后数据保留.
+Gmail/Outlook OAuth、令牌刷新、分页、去重使用模拟服务.
+31 张实际程序截图, 两套部署包源码及图像校验, SHA-256 校验文件.
 未验证真实 Gmail/Outlook 收发、真实 AI 服务、Windows 10/11 桌面、人工逐项双击 CMD、生产安全审计.
-发布流程再次运行回归、生成 29 张截图并校验部署包.

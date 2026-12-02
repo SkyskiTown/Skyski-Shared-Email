@@ -1,9 +1,9 @@
-# Skyski Shared Email v0.9.5
+# Skyski Shared Email v0.9.6
 
 v0.9.4: Personal/shared mail templates and HTML stationery, with embedded images and fallback text. Recipient and subject fields in the editor expand and shrink as text wraps; wrapping never adds line breaks to the sent headers. Existing review and autosave rules remain in force.
 
 
-Version 0.9.5 passed automated regression; production security audit and live mailbox integration remain pending.
+Version 0.9.6 passed automated regression; production security audit and live mailbox integration remain pending.
 
 ## Next steps
 
@@ -25,6 +25,7 @@ Validate live Gmail, Outlook and AI integration and long-running operation. Cons
 - v0.9.3: Approved brighter hierarchical interface theme.
 - v0.9.4: Personal/shared templates, HTML stationery and auto-growing header fields.
 - v0.9.5: Recipient chips, dark/system/scheduled appearance, custom palettes and Windows initialization fixes.
+- v0.9.6: Auto-growing/shrinking message and template bodies; corrected dark/custom button states.
 
 ## Prerequisites
 
@@ -38,7 +39,7 @@ This English overview is an archival summary, not a complete translation of the 
 
 ## Actual browser screenshots
 
-Screenshots were captured from the running application using synthetic test data. All screenshots were captured from v0.9.5 using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
+Screenshots were captured from the running application using synthetic test data. All screenshots were captured from v0.9.6 using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
 
 **Unified inbox**
 
@@ -75,3 +76,13 @@ Version 0.9.5 adds recipient address chips and per-browser appearance controls. 
 **Mobile compose**
 
 ![Mobile compose](docs/screenshots/mobile-compose.png)
+
+Message and template body fields automatically grow and shrink, preserve explicit newlines and scroll with the editor rather than inside the field. The existing save and review workflow is unchanged.
+
+**Expanded message body**
+
+![Expanded message body](docs/screenshots/header-body-expanded.png)
+
+**Collapsed message body**
+
+![Collapsed message body](docs/screenshots/header-body-collapsed.png)
