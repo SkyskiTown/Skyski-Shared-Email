@@ -110,3 +110,6 @@ Message and template body fields automatically grow and shrink, preserve explici
 **Browser notification settings**
 
 ![Browser notification settings](docs/screenshots/browser-notifications.png)
+
+
+Development branch: optional standards-based Web Push and installable PWA, with SSE fallback, no offline mail cache, encrypted subscriptions, bounded retries and revocation. See README-PWA.md / README-PWA.txt. Actual browser-vendor delivery remains unverified.

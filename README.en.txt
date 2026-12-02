@@ -110,3 +110,6 @@ Account security
 Browser notification settings
 
 图片: Browser notification settings (docs/screenshots/browser-notifications.png)
+
+
+Development branch: optional Web Push and PWA; see README-PWA.txt. Live delivery remains unverified.

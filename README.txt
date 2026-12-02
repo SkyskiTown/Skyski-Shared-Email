@@ -184,3 +184,6 @@ v0.9.5 新增收件人地址色块, 暗黑模式, 定时切换及自定义外观
 浏览器通知权限设置
 
 图片: 浏览器通知权限设置 (docs/screenshots/browser-notifications.png)
+
+
+开发分支新增可选 Web Push 后台通知及 PWA 安装支持, 正式版 v0.9.7 暂不包含此功能. 详见 README-PWA.txt.
