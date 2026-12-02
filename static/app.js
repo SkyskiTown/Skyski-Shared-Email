@@ -14,7 +14,7 @@ function listCount(n){if(layout)$('listcount').textContent='共 '+n+(mailModes.i
 function emptyReading(){let box=E('div','','empty-reading');box.append(E('h2','请选择邮件'),E('p','从左侧列表选择一封邮件，开始阅读或处理。'));return box}
 function sourceTag(p){return E('span',pn(p),'tag '+p)}
 const states={open:'待处理 / 收件箱',mine:'我的任务',drafts:'草稿箱',review:'待审核',out:'发件记录',done:'已处理',archived:'已归档（本地）',all:'全部邮件',audit:'操作记录',users:'用户管理',policy:'AI 分类规则',rules:'邮件自动处理规则'};
-const actNames={template_create:"创建邮件模板",template_edit:"修改邮件模板",template_disable:"停用邮件模板",template_select:"选用邮件模板",browser_upload_start:'开始浏览器分片上传',browser_upload_cancel:'取消浏览器上传',preview_cache_clear:'清理预览缓存',attachment_preview:'预览收件附件',draft_attachment_preview:'预览草稿附件',outgoing_attachment_preview:'预览发件附件',outlook_remote_draft:'创建 Outlook 远端草稿',outlook_upload_resume:'继续 Outlook 附件上传',send_upload_paused:'附件上传暂停',draft_attachment_forward:'继承原邮件附件',draft_attachment_add:'添加发件附件',draft_attachment_remove:'移除发件附件',draft_attachment_download:'下载草稿附件',outgoing_attachment_download:'下载发件附件',ai_policy_edit:'修改 AI 分类规则',rule_create:'创建规则',rule_edit:'修改规则',rule_delete:'删除规则',rule_apply:'自动执行规则',draft_create:'创建草稿',draft_edit:'保存修改',draft_submit:'提交审核',draft_approve:'审核通过',draft_reject:'审核退回',draft_withdraw:'撤回审核',draft_adopt:'接管草稿',draft_dispatch:'提交发件',draft_discard:'废弃草稿',ai_request:'请求AI分析',ai_start:'AI开始分析',ai_classify:'AI分类',ai_error:'AI分析失败',receive:'接收',merge:'去重合并',view:'查看',claim:'领取',assign:'分配',note:'内部留言',done:'完成',archive:'本地归档',trash:'旧版移至垃圾箱',legacy_trash_archive:'旧版垃圾箱迁入归档',restore:'恢复待处理',release:'释放',send_start:'开始发送',send_accepted:'邮箱接受发件请求',send_unknown:'发件结果待核实',send_resolve:'主管核实发件',attachment_download:'下载附件',login:'登录',logout:'退出',user_create:'创建用户',account_authorize:'邮箱授权'};
+const actNames={template_create:"创建邮件模板",template_edit:"修改邮件模板",template_disable:"停用邮件模板",template_select:"选用邮件模板",browser_upload_start:'开始浏览器分片上传',browser_upload_cancel:'取消浏览器上传',preview_cache_clear:'清理预览缓存',attachment_preview:'预览收件附件',draft_attachment_preview:'预览草稿附件',outgoing_attachment_preview:'预览发件附件',outlook_remote_draft:'创建 Outlook 远端草稿',outlook_upload_resume:'继续 Outlook 附件上传',send_upload_paused:'附件上传暂停',draft_attachment_forward:'继承原邮件附件',draft_attachment_add:'添加发件附件',draft_attachment_remove:'移除发件附件',draft_attachment_download:'下载草稿附件',outgoing_attachment_download:'下载发件附件',ai_policy_edit:'修改 AI 分类规则',rule_create:'创建规则',rule_edit:'修改规则',rule_delete:'删除规则',rule_apply:'自动执行规则',draft_create:'创建草稿',draft_edit:'保存修改',draft_submit:'提交审核',draft_approve:'审核通过',draft_reject:'审核退回',draft_withdraw:'撤回审核',draft_adopt:'接管草稿',draft_dispatch:'提交发件',draft_discard:'废弃草稿',ai_request:'请求AI分析',ai_start:'AI开始分析',ai_classify:'AI分类',ai_error:'AI分析失败',receive:'接收',merge:'去重合并',view:'查看',claim:'领取',assign:'分配',note:'内部留言',done:'完成',archive:'本地归档',trash:'旧版移至垃圾箱',legacy_trash_archive:'旧版垃圾箱迁入归档',restore:'恢复待处理',release:'释放',send_start:'开始发送',send_accepted:'邮箱接受发件请求',send_unknown:'发件结果待核实',send_resolve:'主管核实发件',attachment_download:'下载附件',login:'登录',logout:'退出',user_create:'创建用户',user_disable:'停用账户',user_enable:'启用账户',user_password_reset:'重置密码',password_change:'修改密码',totp_enable:'启用二步验证',totp_disable:'关闭二步验证',totp_recovery_refresh:'更新恢复码',account_authorize:'邮箱授权'};
 const pn=p=>p==='gmail'?'Gmail':'Outlook';const dt=t=>t?new Date(t*1000).toLocaleString():'未知时间';const manager=()=>me.role!=='agent';
 async function api(path,method='GET',body,signal){let r=await fetch('/api'+path,{method,signal,headers:{'Content-Type':'application/json','X-Inbox-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok){let j=await r.json().catch(()=>({}));let e=Error(typeof j.detail==='string'?j.detail:'请求失败 '+r.status);e.status=r.status;throw e}return r.json()}
 function notice(s){$('notice').textContent=s;setTimeout(()=>{if($('notice').textContent===s)$('notice').textContent=''},6500)}
@@ -51,7 +51,7 @@ function mountBodySizing(el){
 function headerField(root,label,value,limit){let el=field(root,label,singleLineHeader(value),'textarea');el.className='mail-header-field';el.rows=1;el.wrap='soft';el.maxLength=limit;el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault()});return el}
 function normalizeHeaderField(el){const value=singleLineHeader(el.value);if(value!==el.value){const pos=el.selectionStart;el.value=value;if(typeof pos==='number')el.setSelectionRange(pos,pos)}fitHeaderField(el)}
 
-async function boot(){try{me=await api('/me')}catch{me=null} $('login').hidden=!!me;$('workspace').hidden=!me;$('logout').hidden=!me;const roleName=me?({admin:'管理员',supervisor:'主管',agent:'处理人员'}[me.role]||me.role):'';$('who').textContent=me?(me.name===roleName?me.name:me.name+' · '+roleName):'';layout?.loggedIn(!!me);window.SkyskiUI?.setUser(me?.id??null);if(!me)return;let nav=$('nav');nav.replaceChildren();for(let k of ['open','drafts','out','audit','users']){if((k==='audit'&&!manager())||(k==='users'&&me.role!=='admin'))continue;let v=({open:'收件箱',out:'已发送'})[k]||states[k];let b=button(v,()=>switchTo(k==='open'?(inboxModes.includes(mode)?mode:'open'):k));layout?.decorateNav(b,k,v);nav.append(b)}let filters=$('inbox-filters');filters.replaceChildren();for(let [k,label] of inboxFilters){let b=button(label,()=>switchTo(k));b.dataset.filter=k;filters.append(b)}$('advanced-settings').hidden=me.role!=='admin';$('automation-links').replaceChildren();if(me.role==='admin'){for(let [k,label] of [['policy','AI 分类规则'],['rules','邮件自动处理规则']]){$('automation-links').append(button(label,async()=>{await switchTo(k);if(mode===k)document.querySelector('.account-menu').open=false}))}}updateNavigation(mode);await loadAccounts();await loadList()}
+async function boot(){try{me=await api('/me')}catch{me=null} $('login').hidden=!!me;$('workspace').hidden=!me;$('logout').hidden=!me;const roleName=me?({admin:'管理员',supervisor:'主管',agent:'处理人员'}[me.role]||me.role):'';$('who').textContent=me?(me.name===roleName?me.name:me.name+' · '+roleName):'';layout?.loggedIn(!!me&&!me.must_change_password);window.SkyskiUI?.setUser(me?.id??null);stopEvents();$('verifyform').hidden=true;$('loginform').hidden=!!me;$('forced-password').hidden=!me?.must_change_password;if(!me)return;if(me.must_change_password){$('login').hidden=false;$('workspace').hidden=true;return}let nav=$('nav');nav.replaceChildren();for(let k of ['open','drafts','out','audit','users']){if((k==='audit'&&!manager())||(k==='users'&&me.role!=='admin'))continue;let v=({open:'收件箱',out:'已发送'})[k]||states[k];let b=button(v,()=>switchTo(k==='open'?(inboxModes.includes(mode)?mode:'open'):k));layout?.decorateNav(b,k,v);nav.append(b)}let filters=$('inbox-filters');filters.replaceChildren();for(let [k,label] of inboxFilters){let b=button(label,()=>switchTo(k));b.dataset.filter=k;filters.append(b)}$('advanced-settings').hidden=me.role!=='admin';$('automation-links').replaceChildren();if(me.role==='admin'){for(let [k,label] of [['policy','AI 分类规则'],['rules','邮件自动处理规则']]){$('automation-links').append(button(label,async()=>{await switchTo(k);if(mode===k)document.querySelector('.account-menu').open=false}))}}updateNavigation(mode);await loadAccounts();await loadList();startEvents()}
 async function loadAccounts(){accounts=await api('/accounts');let a=$('accounts');a.replaceChildren();for(let p of ['gmail','outlook']){let v=accounts[p];a.append(E('strong',pn(p)+(p==='gmail'?'（默认）':'')),E('div',v.address||'未连接','muted'),E('div',({ok:'同步正常',error:'同步异常',not_connected:'未同步'}[v.state]||v.state)+(v.error?' · '+v.error:''),'muted'));if(me.role==='admin'&&v.configured){let l=E('a',v.address?'重新授权':'连接邮箱');l.href='/oauth/'+p+'/start';a.append(l)}}}
 async function switchTo(k){
  if(!await leaveEditor())return;++viewEpoch;mode=k;selected=null;layout?.reset();updateNavigation(k);$('detail').replaceChildren(emptyReading());if(layout)delete $('detail').dataset.view;await loadList();if(mode!==k)return;if(k==='policy')await showPolicy();if(k==='rules')await showRuleForm();
@@ -63,7 +63,7 @@ async function loadList(){
  if(k==='drafts'||k==='review'){let rows=await api('/drafts');if(!valid())return;rows=rows.filter(x=>k==='review'?x.state==='pending':x.state!=='discarded');l.replaceChildren();for(let x of rows)l.append(button((x.subject||'（无主题）')+' · '+draftState(x)+' · '+(x.owner_name||'待领取')+(x.origin==='ai'?' · AI':''),()=>showDraft(x.id),'mailrow'));listCount(rows.length);return}
  if(k==='out'){let rows=await api('/outgoing');if(!valid())return;l.replaceChildren();for(let o of rows)l.append(button(o.subject+' · '+pn(o.provider)+' · '+o.status,()=>showOut(o),'mailrow'));listCount(rows.length);return}
  if(k==='audit'){let rows=await api('/audit');if(!valid())return;l.replaceChildren(...rows.map(log));listCount(rows.length);return}
- if(k==='users'){let rows=await api('/users');if(!valid())return;l.replaceChildren(...rows.map(u=>E('p',u.name+' · '+u.role)));listCount(rows.length);showUsers();return}
+ if(k==='users'){let rows=await api('/admin/users');if(!valid())return;l.replaceChildren(button('新建用户',()=>showUsers(true),'primary'));for(const u of rows)l.append(button(u.name+' · '+roleText(u.role)+' · '+(u.active?'启用':'停用'),()=>showAccount(u),'mailrow'));listCount(rows.length);if(!$('detail').querySelector('.user-management'))showUsers();return}
  let rows=await api('/messages?status='+k+'&q='+encodeURIComponent($('search').value));if(!valid())return;mailIds=rows.map(m=>m.id);l.replaceChildren();listCount(rows.length);
  for(let m of rows){let b=button('',()=>showMail(m.id,true),'mailrow'+(m.seen?'':' unread')+(selected===m.id?' selected':''));b.setAttribute('aria-label',m.subject||'（无主题）');if(selected===m.id)b.setAttribute('aria-current','true');
   let meta=E('div','','mail-meta');meta.append(E('span',m.sender),E('span',m.stamp?new Date(m.stamp*1000).toLocaleDateString():'未知时间'));let tags=E('div','','mail-badges');for(let p of (m.providers||'').split(',').filter(Boolean))tags.append(sourceTag(p));if(m.copies>1)tags.append(E('span','合并 '+m.copies+' 份','tag'));if(m.status)tags.append(E('span',statusLabel(m.status),'tag '+(m.status==='done'?'done':'status')));tags.append(E('span',m.owner_name||'未领取','owner'));b.append(E('strong',m.subject||'（无主题）'),meta,tags);if(m.tags||m.rule_priority)b.append(E('span',[m.tags,m.rule_priority?'优先级 '+priorityLabel(m.rule_priority):''].filter(Boolean).join(' · '),'muted'));l.append(b)}
@@ -245,8 +245,114 @@ function renderDraftEditor(x){
 }
 async function showDraft(id){if(!await leaveEditor())return;selected=null;const epoch=++viewEpoch;let x=await api('/drafts/'+id),d=$('detail'),owner=x.owner===me.id;if(epoch!==viewEpoch)return;readLayout('draft:'+id);d.replaceChildren(backButton(),E('h2',x.subject||'（无主题）'),E('p',draftState(x)+' · 版本 '+x.revision+' · '+(x.origin==='ai'?'AI 创建':'人工创建')),E('p',pn(x.provider)+' → '+x.recipient),stationeryPreview(x.body,x.stationery));let att=filePanel(d);attachmentList(att,x.attachments||[],f=>'/api/drafts/'+id+'/versions/'+x.revision+'/attachments/'+f.id);if(x.review_note)d.append(E('p','审核意见：'+x.review_note));if(x.message_id)d.append(button('查看原邮件',()=>showMail(x.message_id)));let a=E('div','','actions');d.append(a);let action=async(act,note='')=>{await api('/drafts/'+id+'/action','POST',{revision:x.revision,action:act,note});await showDraft(id);await loadList()};if(owner&&['editing','rejected','approved'].includes(x.state))a.append(button('编辑',()=>renderDraftEditor(x)));if(owner&&['editing','rejected'].includes(x.state))a.append(button('提交审核',()=>action('submit'),'primary'));if(owner&&['pending','approved'].includes(x.state))a.append(button('撤回审核',()=>action('withdraw')));if(!owner&&x.message_id&&['editing','rejected','pending','approved'].includes(x.state))a.append(button('接管草稿（需先领取邮件）',()=>action('adopt')));if(manager()&&!owner&&x.state==='pending'){let note=field(d,'审核意见','','textarea');d.append(button('审核通过',()=>action('approve',note.value),'primary'),button('退回修改',()=>action('reject',note.value)))}if(owner&&x.state==='approved')a.append(button('发送审核通过的版本',async()=>{if(busy||!confirm('确认使用 '+pn(x.provider)+' 发送给 '+x.recipient+'？'))return;busy=true;let progress=E('section');d.append(progress);let stop=watchProgress('/drafts/'+id+'/upload-progress',progress);try{let r=await api('/drafts/'+id+'/send','POST',{revision:x.revision});notice('发件状态：'+r.status);await showDraft(id);await loadList()}finally{stop();busy=false}},'primary'));if((owner||manager())&&['editing','pending','approved','rejected'].includes(x.state))a.append(button('废弃草稿',()=>{if(confirm('确认废弃？历史记录仍会保留。'))return action('discard')}));d.append(E('h3','审核及操作记录'));for(let e of x.events)d.append(log(e));d.append(E('h3','历史版本'));for(let v of x.versions){let t=E('details');t.append(E('summary','版本 '+v.revision+' · '+v.actor+' · '+dt(v.ts)),E('p',pn(v.provider)+' → '+v.recipient+' · '+v.subject),stationeryPreview(v.body,v.stationery));let files=E('section');t.append(files);attachmentList(files,v.attachments||[],f=>'/api/drafts/'+id+'/versions/'+v.revision+'/attachments/'+f.id);d.append(t)}}
 async function showOut(o){if(!await leaveEditor())return;++viewEpoch;selected=null;readLayout('out:'+o.id);let d=$('detail');d.replaceChildren(backButton(),E('h2',o.subject),E('p',o.actor+' · '+pn(o.provider)+' · '+o.recipient+' · '+dt(o.ts)),E('p','状态：'+o.status+' '+(o.error||'')),E('p','Message-ID: '+o.mid,'muted'),E('p',o.remote_draft_id?'Outlook 远端记录编号：'+o.remote_draft_id:'','muted'),stationeryPreview(o.body,o.stationery));let files=filePanel(d);attachmentList(files,o.attachments||[],f=>'/api/outgoing/'+o.id+'/attachments/'+f.id);let progress=E('section');d.append(progress);if(o.upload_progress)renderOutgoingProgress(progress,o.upload_progress);if(o.status==='sending')watchProgress('/outgoing/'+o.id+'/upload-progress',progress,true);if(o.status==='upload_paused'&&o.user_id===me.id){let resume=async restart=>{if(busy||!confirm(restart?'确认删除未发送的远端草稿并重新上传？':'继续上传并在全部完成后发送原审核版本？'))return;busy=true;let stop=watchProgress('/outgoing/'+o.id+'/upload-progress',progress);try{let r=await api('/outgoing/'+o.id+'/resume','POST',{restart});notice('发件状态：'+r.status);await switchTo('out')}finally{stop();busy=false}};d.append(button('继续上传',()=>resume(false),'primary'),button('重新开始上传',()=>resume(true)))}if(manager()){let resolve=async result=>{if(!confirm('请先核实邮箱发件记录。确认执行？'))return;await api('/outgoing/'+o.id+'/resolve','POST',{result});await switchTo('out')};if(o.status==='unknown')d.append(button('确认已发出',()=>resolve('confirmed_sent')),button('确认未发出',()=>resolve('confirmed_not_sent')));if(o.status==='accepted'&&o.message_id)d.append(button('允许后续回复',()=>resolve('allow_followup')))}}
-function showUsers(){let d=$('detail');if(d.dataset.view==='users'&&d.querySelector('input'))return;d.dataset.view='users';readLayout('users');d.replaceChildren(backButton(),E('h2','创建用户'));let n=field(d,'用户名'),p=field(d,'密码（至少12字符）');p.type='password';let role=field(d,'角色','','select');for(let k of ['agent','supervisor','admin']){let o=E('option',k);o.value=k;role.append(o)}d.append(button('清理附件预览缓存',async()=>{if(confirm('清理服务器上的预览缓存？原始附件不会被删除。')){await api('/preview-cache/clear','POST',{});notice('预览缓存已清理')}}));d.append(button('创建',async()=>{await api('/users','POST',{name:n.value,password:p.value,role:role.value});n.value='';p.value='';notice('已创建');await loadList()}))}
-$('loginform').onsubmit=async e=>{e.preventDefault();try{await api('/login','POST',{name:$('username').value,password:$('password').value});$('password').value='';await boot()}catch(e){notice(e.message)}};$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me){loadAccounts().catch(()=>{});if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
+const roleText=r=>({admin:'管理员',supervisor:'主管',agent:'处理人员'})[r]||r;
+function passwordField(root,label,autocomplete='current-password'){const el=field(root,label);el.type='password';el.autocomplete=autocomplete;el.maxLength=256;return el}
+function resetFields(...fields){for(const el of fields)el.value=''}
+function checkedPassword(p,confirmation){if(p.value.length<12)throw Error('新密码至少12字符');if(p.value!==confirmation.value)throw Error('两次密码输入不一致');return p.value}
+function showUsers(force=false){
+ const d=$('detail');if(!force&&d.querySelector('.user-management'))return;
+ readLayout('users:new');const panel=E('section','','user-management');
+ d.replaceChildren(backButton(),panel);panel.append(E('h2','创建用户'));
+ const n=field(panel,'用户名'),p=passwordField(panel,'密码（至少12字符）','new-password'),role=selectField(panel,'角色',[['agent','处理人员'],['supervisor','主管'],['admin','管理员']],'agent');
+ panel.append(button('创建',async()=>{await api('/users','POST',{name:n.value,password:p.value,role:role.value});resetFields(n,p);notice('已创建');await loadList()},'primary'),
+ button('清理附件预览缓存',async()=>{if(confirm('清理服务器上的预览缓存？原始附件不会被删除。')){await api('/preview-cache/clear','POST',{});notice('预览缓存已清理')}}));
+}
+function showAccount(u){
+ const d=$('detail');readLayout('users:'+u.id);
+ const panel=E('section','','user-management');d.replaceChildren(backButton(),panel);
+ panel.append(E('h2',u.name),E('p',roleText(u.role)+' · '+(u.active?'启用':'停用')+' · '+(u.totp_enabled?'已启用二步验证':'未启用二步验证')),E('p',u.must_change_password?'下次登录必须修改临时密码。':'原邮件、草稿、操作记录及历史负责人均保留。','muted'));
+ if(u.id===me.id){panel.append(E('p','自己的账户请通过“账户安全”修改密码或管理二步验证。'),button('账户安全',()=>openSecurity()));return}
+ const reauth=passwordField(panel,'管理员当前密码');
+ const state=button(u.active?'停用账户':'重新启用账户',async()=>{
+   if(!reauth.value)throw Error('请输入管理员当前密码');
+   if(!confirm(u.active?'确认停用？此账户的全部登录会话将失效；邮件及草稿保留。':'确认重新启用此账户？'))return;
+   state.disabled=true;
+   try{await api('/admin/users/'+u.id+'/state','POST',{active:!u.active,current_password:reauth.value});notice(u.active?'账户已停用':'账户已启用');const rows=await api('/admin/users');await loadList();showAccount(rows.find(x=>x.id===u.id))}finally{reauth.value='';state.disabled=false}
+ });
+ panel.append(state,E('p','停用后不能登录，也不能被分配新任务。管理员可重新分配原有待处理邮件；正在进行且已被服务端接收的操作可能完成。','muted'),E('hr'),E('h3','重置密码'));
+ const p=passwordField(panel,'临时密码','new-password'),q=passwordField(panel,'确认临时密码','new-password');
+ const reset=button('重置密码',async()=>{
+   const value=checkedPassword(p,q);if(!reauth.value)throw Error('请输入管理员当前密码');
+   if(!confirm('确认重置？已有会话将失效，用户下次登录须修改临时密码，原二步验证保持启用。'))return;
+   reset.disabled=true;try{await api('/admin/users/'+u.id+'/password','POST',{current_password:reauth.value,new_password:value});notice('密码已重置，请通过安全渠道告知用户临时密码');const rows=await api('/admin/users');await loadList();showAccount(rows.find(x=>x.id===u.id))}finally{resetFields(reauth,p,q);reset.disabled=false}
+ },'primary');
+ panel.append(reset);
+}
+function secureDialog(title){
+ if(document.querySelector('dialog[open]'))throw Error('请先关闭当前窗口');
+ const d=E('dialog','','appearance-dialog security-dialog');d.setAttribute('aria-label',title);document.body.append(d);
+ d.addEventListener('close',()=>{d.replaceChildren();d.remove()},{once:true});d.showModal();return d;
+}
+function showCodes(d,codes){
+ d.replaceChildren(E('h2','一次性恢复码'),E('p','请将这些恢复码保存至安全位置。每个只能使用一次；关闭窗口后不会再次显示。不要通过邮件或聊天发送。'));
+ const list=E('pre',codes.join('\n'),'recovery-codes');d.append(list,button('我已安全保存',()=>d.close(),'primary'));
+}
+async function openSecurity(){
+ if(!me||me.must_change_password)return;
+ const state=await api('/me');const d=secureDialog('账户安全');
+ d.append(E('h2','账户安全'),E('h3','修改密码'));
+ const current=passwordField(d,'当前密码'),next=passwordField(d,'新密码','new-password'),again=passwordField(d,'确认新密码','new-password');
+ const change=button('修改密码',async()=>{const value=checkedPassword(next,again);change.disabled=true;try{await api('/security/password','POST',{current_password:current.value,new_password:value});location.reload()}finally{resetFields(current,next,again);change.disabled=false}},'primary');d.append(change,E('hr'),E('h3','二步验证（TOTP）'),E('p',state.totp_enabled?'已启用。登录时需使用动态验证码或一次性恢复码。':'未启用。使用身份验证器应用生成六位动态验证码，额外保护账户。'));
+ const auth=passwordField(d,'二步验证操作所需当前密码'),area=E('section','','factor-panel');d.append(area);
+ if(!state.totp_enabled){
+   const begin=button('开始设置二步验证',async()=>{
+     if(!auth.value)throw Error('请输入当前密码');begin.disabled=true;
+     try{
+       const result=await api('/security/totp/start','POST',{current_password:auth.value});
+       area.replaceChildren(E('p','在身份验证器应用内添加账户，选择手动输入密钥，类型为基于时间，6位、30秒、SHA-1。请勿分享密钥。'),E('pre',result.secret,'recovery-codes'));
+       const code=field(area,'身份验证器六位验证码');code.inputMode='numeric';code.autocomplete='one-time-code';code.maxLength=6;
+       const enable=button('确认启用',async()=>{enable.disabled=true;try{const r=await api('/security/totp/confirm','POST',{current_password:auth.value,code:code.value});resetFields(auth,code);showCodes(d,r.recovery_codes);notice('二步验证已启用')}finally{enable.disabled=false}},'primary');
+       area.append(enable);
+     }finally{begin.disabled=false}
+   },'primary');area.append(begin);
+ }else{
+   const code=field(area,'动态验证码或恢复码');code.autocomplete='one-time-code';code.maxLength=32;
+   area.append(button('重新生成恢复码',async()=>{if(!confirm('重新生成后旧恢复码全部失效，确认继续？'))return;const r=await api('/security/totp/recovery','POST',{current_password:auth.value,code:code.value});resetFields(auth,code);showCodes(d,r.recovery_codes)}),button('关闭二步验证',async()=>{if(!confirm('确认关闭二步验证？已有登录会话将全部失效。'))return;await api('/security/totp/disable','POST',{current_password:auth.value,code:code.value});location.reload()}));
+ }
+ d.append(button('关闭',()=>d.close()));
+}
+const notificationNames={receive:'新邮件',assign:'任务分配',note:'内部留言',draft_submit:'草稿待审核',draft_approve:'草稿审核通过',draft_reject:'草稿退回',send_unknown:'发件结果待核实',send_upload_paused:'附件上传暂停',send_accepted:'邮箱已接受发件请求'};
+let events=null,lastEvent=null,notificationDialog=null,loginChallenge=null;
+function stopEvents(){events?.close();events=null;lastEvent=null}
+function showUnread(n){const el=$('notification-count');el.textContent=n>99?'99+':String(n);el.hidden=!n;$('notifications-toggle').setAttribute('aria-label','通知'+(n?'，'+n+'条未读':''))}
+async function drawNotifications(d){
+ const data=await api('/notifications');if(!d.open)return;
+ showUnread(data.unread);d.replaceChildren(E('h2','实时通知'),E('p',data.unread+' 条未读 · 显示最近100条','muted'));
+ const list=E('div','','notification-list');
+ for(const item of data.items){
+   const name=notificationNames[item.kind]||'系统通知';
+   const row=button((item.seen?'':'● ')+name+' · '+dt(item.ts),async()=>{
+     await api('/notifications/read','POST',{ids:[item.id]});await drawNotifications(d);
+     if(item.draft_id||item.message_id){
+       d.close();if(item.draft_id){await switchTo('drafts');if(mode==='drafts')await showDraft(item.draft_id)}else{await switchTo('all');if(mode==='all')await showMail(item.message_id,true)}
+     }
+   },'notification-row'+(item.seen?'':' notification-unread'));
+   list.append(row);
+ }
+ if(!data.items.length)list.append(E('p','暂无通知','muted'));
+ d.append(list,button('全部标为已读',async()=>{await api('/notifications/read','POST',{through:data.latest});await drawNotifications(d)}),button('关闭',()=>d.close()));
+}
+async function openNotifications(){const d=secureDialog('实时通知');notificationDialog=d;d.addEventListener('close',()=>{if(notificationDialog===d)notificationDialog=null},{once:true});await drawNotifications(d)}
+function endSession(){stopEvents();if(activeEditor?.dirty())alert('登录会话已经失效。尚未保存的邮件内容无法继续提交，请重新登录。');location.reload()}
+function startEvents(){
+ stopEvents();if(!me||me.must_change_password||typeof EventSource==='undefined')return;
+ events=new EventSource('/api/events');
+ events.addEventListener('change',e=>{
+   const data=JSON.parse(e.data),previous=lastEvent;lastEvent=data;showUnread(data.unread);
+   if(previous&&data.latest>previous.latest&&data.unread)notice('收到新通知，请查看通知中心');
+   if(notificationDialog?.open&&(!previous||data.latest!==previous.latest||data.unread!==previous.unread))drawNotifications(notificationDialog).catch(()=>{});
+   if(previous&&data.revision!==previous.revision&&!['users','rules','policy'].includes(mode))loadList().catch(()=>{});
+ });
+ events.addEventListener('session-ended',endSession);
+ events.onerror=()=>{api('/me').catch(e=>{if(e.status===401)endSession()})};
+}
+$('loginform').onsubmit=async e=>{e.preventDefault();const submit=$('loginform').querySelector('button[type=submit]');submit.disabled=true;try{const r=await api('/login','POST',{name:$('username').value,password:$('password').value});$('password').value='';if(r.requires_totp){loginChallenge=r.challenge;$('loginform').hidden=true;$('verifyform').hidden=false;$('login-code').focus();return}await boot()}catch(e){notice(e.message)}finally{submit.disabled=false}};
+$('verifyform').onsubmit=async e=>{e.preventDefault();const b=$('verifyform').querySelector('button[type=submit]');b.disabled=true;try{await api('/login/verify','POST',{challenge:loginChallenge,code:$('login-code').value});loginChallenge=null;$('login-code').value='';await boot()}catch(e){notice(e.message);$('login-code').value=''}finally{b.disabled=false}};
+$('verify-cancel').onclick=()=>{loginChallenge=null;$('login-code').value='';$('verifyform').hidden=true;$('loginform').hidden=false;$('password').focus()};
+$('forced-password').onsubmit=async e=>{e.preventDefault();try{const n=checkedPassword($('forced-new'),$('forced-confirm'));await api('/security/password','POST',{current_password:$('forced-current').value,new_password:n});location.reload()}catch(e){notice(e.message)}};
+$('forced-cancel').onclick=async()=>{await api('/logout','POST',{});location.reload()};
+$('security-settings').onclick=()=>openSecurity().catch(e=>notice(e.message));
+$('notifications-toggle').onclick=()=>openNotifications().catch(e=>notice(e.message));$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==EventSource.OPEN)api('/notifications').then(data=>showUnread(data.unread)).catch(()=>{});if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
 
 function priorityLabel(v){return ({low:'低',normal:'普通',high:'高'})[v]||v}
 function selectField(root,label,options,value){let el=field(root,label,'','select');for(let [k,n] of options){let o=E('option',n);o.value=k;el.append(o)}el.value=value;return el}
