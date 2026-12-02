@@ -18,6 +18,7 @@ import stationery
 import resume_upload as ru
 import browser_upload as bu, preview_cache as pc
 from outlook_upload import needs_upload
+import account_security as security
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 pc.configure(DATA)
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS outgoing(id INTEGER PRIMARY KEY, request_id TEXT UNIQ
 CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
         if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
+        security.schema(c)
         workflow.schema(c,recover)
         mail_templates.schema(c)
         ar.schema(c)
@@ -64,6 +66,7 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
         if recover: c.execute("UPDATE outgoing SET status='unknown',error='进程在发送期间停止' WHERE status='sending'")
 def audit(c,u,mid,action,detail=''):
     c.execute('INSERT INTO audit(ts,user_id,actor,message_id,action,detail) VALUES(?,?,?,?,?,?)',(time.time(),u['id'] if u else None,u['name'] if u else '系统',mid,action,detail))
+    security.notify(c,u,mid,action,detail)
 def pw(s,salt=None):
     salt=salt or secrets.token_hex(16); return salt+':'+hashlib.scrypt(s.encode(),salt=bytes.fromhex(salt),n=16384,r=8,p=1).hex()
 def add_user(c,name,password,role):
@@ -142,6 +145,8 @@ def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def user(req:Request):
     with db() as c: u=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.active=1',(digest(req.cookies.get('sid','')),time.time())).fetchone()
     if not u: raise HTTPException(401,'请登录')
+    if u['must_change_password'] and req.url.path not in ('/api/me','/api/logout','/api/security/password'):
+        raise HTTPException(403,'请先修改临时密码')
     return dict(u)
 def admin(u=Depends(user)):
     if u['role']!='admin': raise HTTPException(403,'需要管理员权限')
@@ -155,19 +160,13 @@ def login(v:Login,req:Request,resp:Response):
         now=time.time(); entries=[x for x in FAIL.get(ip,[]) if now-x<300]; FAIL[ip]=entries
         if len(entries)>=10: raise HTTPException(429,'请稍后再试')
         entries.append(now)
-    with db() as c:
-        u=c.execute('SELECT * FROM users WHERE name=? AND active=1',(v.name,)).fetchone()
-        salt=u['password'].split(':')[0] if u else '0'*32
-        valid=hmac.compare_digest(pw(v.password,salt),u['password'] if u else 'invalid')
-        if not valid: raise HTTPException(401,'用户名或密码错误')
-        token=secrets.token_urlsafe(32); c.execute('DELETE FROM sessions WHERE expires<?',(now,)); c.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(token),u['id'],now+43200)); audit(c,u,None,'login')
-    resp.set_cookie('sid',token,httponly=True,secure=SECURE,samesite='lax',max_age=43200); return {'ok':True}
+    return security.login(sys.modules[__name__],v.name,v.password,resp)
 @app.post('/api/logout')
 def logout(req:Request,resp:Response,u=Depends(user)):
     with db() as c: c.execute('DELETE FROM sessions WHERE token=?',(digest(req.cookies['sid']),)); audit(c,u,None,'logout')
     resp.delete_cookie('sid'); return {'ok':True}
 @app.get('/api/me')
-def me(u=Depends(user)):return {k:u[k] for k in ('id','name','role')}
+def me(u=Depends(user)):return {**{k:u[k] for k in ('id','name','role')},'must_change_password':bool(u['must_change_password']),'totp_enabled':bool(u['totp_secret'])}
 @app.get('/api/users')
 def users(u=Depends(user)):
     with db() as c:return [dict(r) for r in c.execute('SELECT id,name,role FROM users WHERE active=1 ORDER BY name')]
@@ -399,6 +398,7 @@ def resolve(oid:int,v:Resolve,u=Depends(user)):
 def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
+security.install(sys.modules[__name__])
 workflow.install(sys.modules[__name__])
 mail_templates.install(sys.modules[__name__])
 of.install(sys.modules[__name__],workflow)
