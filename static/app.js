@@ -390,6 +390,19 @@ function handleEvent(data){
  const previous=lastEvent;lastEvent=data;refreshNotificationSetting();processMailEvents(data);
  if(previous&&data.revision!==previous.revision&&!['users','rules','policy'].includes(mode))loadList().catch(()=>{});
 }
+// Site permissions can be changed outside the application without a server event.
+function observeNotificationPermission(){
+ if(!browserNoticeAvailable()||!navigator.permissions?.query)return;
+ navigator.permissions.query({name:'notifications'}).then(status=>{
+   status.addEventListener('change',refreshNotificationSetting);
+   refreshNotificationSetting();
+ }).catch(()=>{});
+}
+if(typeof navigator!=='undefined'&&typeof document.querySelector==='function'){
+ observeNotificationPermission();
+ window.addEventListener('focus',refreshNotificationSetting);
+ document.querySelector('.account-menu')?.addEventListener('toggle',refreshNotificationSetting);
+}
 function startEvents(){
  stopEvents();refreshNotificationSetting();if(!me||me.must_change_password)return;
  if(browserNoticeAvailable()&&Notification.permission==='granted')notificationWorker().catch(()=>{});
@@ -405,7 +418,7 @@ $('verify-cancel').onclick=()=>{loginChallenge=null;$('login-code').value='';$('
 $('forced-password').onsubmit=async e=>{e.preventDefault();try{const n=checkedPassword($('forced-new'),$('forced-confirm'));await api('/security/password','POST',{current_password:$('forced-current').value,new_password:n});location.reload()}catch(e){notice(e.message)}};
 $('forced-cancel').onclick=async()=>{await api('/logout','POST',{});location.reload()};
 $('security-settings').onclick=()=>openSecurity().catch(e=>notice(e.message));
-$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
+$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){refreshNotificationSetting();loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
 
 function priorityLabel(v){return ({low:'低',normal:'普通',high:'高'})[v]||v}
 function selectField(root,label,options,value){let el=field(root,label,'','select');for(let [k,n] of options){let o=E('option',n);o.value=k;el.append(o)}el.value=value;return el}

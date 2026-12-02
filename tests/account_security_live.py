@@ -76,14 +76,29 @@ with tempfile.TemporaryDirectory() as data:
             agent.wait_for_function("async mid=> (await (await navigator.serviceWorker.ready).getNotifications()).some(n=>n.data.mid===mid)",arg=mid2,timeout=10000)
             expect(agent.get_by_label('正文',exact=True)).to_have_value('实时更新期间保留草稿内容')
             # Denied permission must not break mail-list updates or generate notices.
-            cdp=admin.context.new_cdp_session(admin)
-            cdp.send('Browser.setPermission',{'permission':{'name':'notifications'},'setting':'denied','origin':base})
-            assert admin.evaluate('Notification.permission')=='denied'
+            # Browser.setPermission defaults to the browser's default context, not the
+            # isolated context used by browser.new_page(). Target the real context ID.
+            page_cdp=admin.context.new_cdp_session(admin)
+            context_id=page_cdp.send('Target.getTargetInfo')['targetInfo']['browserContextId']
+            cdp=browser.new_browser_cdp_session()
+            cdp.send('Browser.setPermission',{'permission':{'name':'notifications'},'setting':'denied','origin':base,'browserContextId':context_id})
+            admin.wait_for_function("Notification.permission === 'denied'",timeout=10000)
+            assert agent.evaluate('Notification.permission')=='granted'
+            assert admin.evaluate("navigator.permissions.query({name:'notifications'}).then(p=>p.state)")=='denied'
             admin.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
             expect(admin.get_by_role('button',name='浏览器通知：已阻止',exact=True)).to_be_visible(timeout=6000)
             admin.get_by_role('button',name='浏览器通知：已阻止',exact=True).click()
             expect(admin.locator('#notice')).to_contain_text('网站权限')
             admin.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=false}')
+            # Verify a new receipt after real denial: list updates in both contexts,
+            # permitted browser receives notification; blocked browser receives none.
+            m.replace_header('Subject','拒绝权限后的新邮件');m.replace_header('Message-ID','<notify3@sample.org>');m.set_content('第三封不同的邮件')
+            mid3=a.ingest('gmail','live-notice3',m.as_bytes())
+            expect(admin.get_by_role('button',name='拒绝权限后的新邮件',exact=True)).to_be_visible(timeout=7000)
+            agent.wait_for_function("async mid=> (await (await navigator.serviceWorker.ready).getNotifications()).some(n=>n.data.mid===mid)",arg=mid3,timeout=10000)
+            assert admin.evaluate("async()=>{const r=await navigator.serviceWorker.getRegistration('/');return r?(await r.getNotifications()).length:0}")==0
+            assert admin.evaluate('Notification.permission')=='denied'
+            expect(agent.get_by_label('正文',exact=True)).to_have_value('实时更新期间保留草稿内容')
             print('PASS: Chromium native notification permission, service worker notifications, deduplication, denied permission and draft preservation',flush=True)
             # Enable TOTP in actual settings, using the manually entered authenticator key.
             security(agent);agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(pw)
