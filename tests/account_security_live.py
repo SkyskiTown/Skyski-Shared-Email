@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as data:
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--no-proxy-server'])
             admin=browser.new_page(viewport={'width':1440,'height':900});agent=browser.new_page(viewport={'width':1440,'height':900})
+            agent.context.grant_permissions(['notifications'],origin=base)
             errors=[]
             for page in (admin,agent):
                 page.on('pageerror',lambda e:errors.append(str(e)))
@@ -43,26 +44,47 @@ with tempfile.TemporaryDirectory() as data:
                 page.get_by_role('button',name='账户安全',exact=True).click()
                 expect(page.get_by_role('dialog',name='账户安全')).to_be_visible()
             login(admin,'管理员',pw);login(agent,'协作者',pw)
-            # Wait for both SSE streams to deliver their initial snapshot.
-            for page in (admin,agent):page.wait_for_function('lastEvent !== null')
+            # Native browser permission, real service worker and OS notification API.
+            for page in (admin,agent):page.wait_for_function('lastEvent !== null && mailCursor !== null')
+            assert agent.evaluate("Notification.permission")=='granted'
+            assert admin.evaluate("Notification.permission")!='granted'
+            agent.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
+            agent.get_by_role('button',name='浏览器通知：已允许',exact=True).click()
+            agent.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=false}')
+            agent.wait_for_function("navigator.serviceWorker.ready.then(r=>!!r.active)")
             m=EmailMessage();m['From']='sender@example.org';m['To']='team@example.org';m['Subject']='实时通知验证';m['Message-ID']='<notify@sample.org>';m.set_content('测试通知')
             mid=a.ingest('gmail','live-notice',m.as_bytes())
             for page in (admin,agent):
-                expect(page.locator('#notification-count')).to_have_text('1',timeout=6000)
-                expect(page.get_by_role('button',name='实时通知验证',exact=True)).to_be_visible(timeout=6000)
-            agent.locator('#notifications-toggle').click()
-            expect(agent.get_by_role('dialog',name='实时通知')).to_be_visible()
-            expect(agent.locator('.notification-row')).to_contain_text('新邮件')
-            agent.screenshot(path=str(OUT/'notifications.png'))
-            agent.get_by_role('button',name='全部标为已读').click()
-            expect(agent.locator('#notification-count')).to_be_hidden()
-            expect(admin.locator('#notification-count')).to_have_text('1')
-            agent.get_by_role('button',name='关闭',exact=True).click()
+                expect(page.get_by_role('button',name='实时通知验证',exact=True)).to_be_visible(timeout=7000)
+            agent.wait_for_function("async mid=>{const r=await navigator.serviceWorker.ready;return (await r.getNotifications()).some(n=>n.data.mid===mid)}",arg=mid,timeout=10000)
+            notices=agent.evaluate("async()=>{const r=await navigator.serviceWorker.ready;return (await r.getNotifications()).map(n=>({title:n.title,body:n.body,data:n.data,tag:n.tag}))}")
+            assert len(notices)==1 and notices[0]['data']['mid']==mid and notices[0]['title']=='Skyski 协作邮件中心'
+            assert '测试通知' not in notices[0]['body']
+            assert admin.evaluate("async()=>{const r=await navigator.serviceWorker.getRegistration('/');return r?(await r.getNotifications()).length:0}")==0
+            assert agent.locator('#notifications-toggle').count()==0
+            # Re-importing same message from another provider does not notify twice.
+            assert a.ingest('outlook','duplicate-notice',m.as_bytes())==mid
+            agent.wait_for_timeout(1800)
+            assert agent.evaluate("async()=> (await (await navigator.serviceWorker.ready).getNotifications()).length")==1
+            # Notification click routing is exercised through the same service-worker message handler.
+            agent.evaluate("mid=>navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{kind:'open-mail',uid:me.id,mid}}))",mid)
+            expect(agent.get_by_role('heading',name='实时通知验证',exact=True)).to_be_visible(timeout=7000)
             agent.locator('#compose').click();agent.get_by_label('正文',exact=True).fill('实时更新期间保留草稿内容')
             expect(agent.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
-            m.replace_header('Subject','第二封实时邮件');m.replace_header('Message-ID','<notify2@sample.org>');a.ingest('gmail','live-notice2',m.as_bytes())
-            expect(agent.locator('#notification-count')).to_have_text('1',timeout=6000)
+            m.replace_header('Subject','第二封实时邮件');m.replace_header('Message-ID','<notify2@sample.org>');m.set_content('第二封不同的邮件')
+            mid2=a.ingest('gmail','live-notice2',m.as_bytes())
+            agent.wait_for_function("async mid=> (await (await navigator.serviceWorker.ready).getNotifications()).some(n=>n.data.mid===mid)",arg=mid2,timeout=10000)
             expect(agent.get_by_label('正文',exact=True)).to_have_value('实时更新期间保留草稿内容')
+            # Denied permission must not break mail-list updates or generate notices.
+            cdp=admin.context.new_cdp_session(admin)
+            cdp.send('Browser.setPermission',{'permission':{'name':'notifications'},'setting':'denied','origin':base})
+            assert admin.evaluate('Notification.permission')=='denied'
+            admin.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
+            expect(admin.get_by_role('button',name='浏览器通知：已阻止',exact=True)).to_be_visible(timeout=6000)
+            admin.get_by_role('button',name='浏览器通知：已阻止',exact=True).click()
+            expect(admin.locator('#notice')).to_contain_text('网站权限')
+            admin.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=false}')
+            print('PASS: Chromium native notification permission, service worker notifications, deduplication, denied permission and draft preservation',flush=True)
             # Enable TOTP in actual settings, using the manually entered authenticator key.
             security(agent);agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(pw)
             agent.get_by_role('button',name='开始设置二步验证').click()
@@ -90,18 +112,18 @@ with tempfile.TemporaryDirectory() as data:
             admin.get_by_label('管理员当前密码').fill(pw);admin.get_by_role('button',name='重新启用账户').click()
             expect(admin.get_by_role('button',name='停用账户')).to_be_visible()
             login(agent,'协作者',pw,codes[1])
-            admin.get_by_label('管理员当前密码').fill(pw);admin.get_by_label('临时密码',exact=True).fill(temp);admin.get_by_label('确认临时密码',exact=True).fill(temp)
+            admin.get_by_label('管理员当前密码').fill(pw);admin.get_by_label('新临时密码',exact=True).fill(temp);admin.get_by_label('再次输入临时密码',exact=True).fill(temp)
             admin.get_by_role('button',name='重置密码',exact=True).click()
             expect(agent.locator('#username')).to_be_visible(timeout=7000)
             login(agent,'协作者',temp,codes[2],forced=True)
             expect(agent.locator('#workspace')).to_be_hidden()
-            agent.get_by_label('临时密码',exact=True).fill(temp);agent.get_by_label('新密码',exact=True).fill(final);agent.get_by_label('确认新密码',exact=True).fill(final)
+            agent.locator('#forced-current').fill(temp);agent.locator('#forced-new').fill(final);agent.locator('#forced-confirm').fill(final)
             agent.get_by_role('button',name='修改密码并重新登录').click();expect(agent.locator('#username')).to_be_visible()
             login(agent,'协作者',final,codes[3]);security(agent)
             agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(final);agent.get_by_label('动态验证码或恢复码',exact=True).fill(codes[4]);agent.get_by_role('button',name='关闭二步验证').click()
             expect(agent.locator('#username')).to_be_visible();login(agent,'协作者',final)
             assert not errors,errors
-            print('PASS: actual two-browser SSE, independent read status, draft preservation, TOTP enrollment/login, recovery codes, disable/enable and forced password reset',flush=True)
+            print('PASS: actual browser native new-mail notifications and draft preservation, TOTP enrollment/login, recovery codes, disable/enable and forced password reset',flush=True)
             browser.close()
     finally:
         server.should_exit=True;t.join(timeout=5)

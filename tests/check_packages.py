@@ -8,7 +8,7 @@ for platform in ('Windows','Linux-Docker'):
         names=set(z.namelist())
         assert z.testzip() is None
         assert '.env' not in names and not any(n.startswith('data/') for n in names)
-        for n in ('app.py','account_security.py','workflow.py','recipient_addresses.py','static/app.js','static/preferences.js','static/style.css','static/index.html','static/skyski.png','README-Requirements.md','README-Appearance.md','README-Security.md'):
+        for n in ('app.py','account_security.py','workflow.py','recipient_addresses.py','static/app.js','static/notification-worker.js','static/preferences.js','static/style.css','static/index.html','static/skyski.png','README-Requirements.md','README-Appearance.md','README-Security.md'):
             assert z.read(n)==(root/n).read_bytes(), n
         if platform=='Windows':
             assert {'Install.cmd','Start.cmd','Stop.cmd','Status.cmd','Configure.cmd','windows_deploy.py'}<=names

@@ -128,7 +128,5 @@ html:is([data-skyski-theme=dark],[data-skyski-custom=true]) select option{backgr
 textarea.mail-body-field{display:block;box-sizing:border-box;width:100%;min-height:140px;height:auto;max-height:none;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;field-sizing:content}
 
 /* Account security and live notification controls. */
-#notifications-toggle{display:flex;gap:5px;align-items:center;white-space:nowrap;padding:6px 10px}
-#notification-count{background:#b42335;color:white;padding:1px 5px;border-radius:10px;font-size:11px;font-weight:700}
-#security-settings{width:100%}.security-dialog{max-width:640px}.security-dialog button,.user-management button{margin:4px 8px 4px 0}.security-dialog .notification-row{display:block;text-align:left;width:100%;margin:4px 0;overflow-wrap:anywhere}.notification-list{max-height:48vh;overflow:auto;margin:10px 0}.notification-unread{font-weight:700}.security-dialog .recovery-codes{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;max-height:220px}.user-management{max-width:760px}.factor-panel{margin:12px 0}.security-dialog input{max-width:100%}
-@media(max-width:700px){#notifications-toggle{padding:3px 5px;font-size:11px}#who{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+#security-settings,#browser-notification-settings{width:100%}.security-dialog{max-width:640px}.security-dialog button,.user-management button{margin:4px 8px 4px 0}.security-dialog .recovery-codes{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;max-height:220px}.user-management{max-width:760px}.factor-panel{margin:12px 0}.security-dialog input{max-width:100%}
+@media(max-width:700px){#who{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}

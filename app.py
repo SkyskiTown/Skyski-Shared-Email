@@ -141,6 +141,8 @@ async def guard(req,call_next):
     resp=await call_next(req); resp.headers['Cache-Control']='no-store'; resp.headers['X-Content-Type-Options']='nosniff'; resp.headers['Referrer-Policy']='no-referrer'; resp.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"; return resp
 @app.get('/')
 def home(): return FileResponse(ROOT/'static'/'index.html')
+@app.get('/notification-worker.js')
+def notification_worker():return FileResponse(ROOT/'static'/'notification-worker.js',media_type='application/javascript',headers={'Service-Worker-Allowed':'/'})
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def user(req:Request):
     with db() as c: u=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.active=1',(digest(req.cookies.get('sid','')),time.time())).fetchone()

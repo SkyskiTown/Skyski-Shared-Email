@@ -88,4 +88,4 @@ Message and template body fields automatically grow and shrink, preserve explici
 ![Collapsed message body](docs/screenshots/header-body-collapsed.png)
 
 
-Development branch: account disable/reactivation, forced password reset, TOTP with recovery codes and in-app SSE notifications. See README-Security.md / README-Security.txt; regression results are tracked in GitHub Actions.
+Development branch: account disable/reactivation, forced password reset, TOTP with recovery codes and browser-native new-mail notifications. See README-Security.md / README-Security.txt; regression results are tracked in GitHub Actions.

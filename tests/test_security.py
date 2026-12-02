@@ -162,3 +162,21 @@ def test_notifications_audience_read_state_and_dedup(env):
     assert other.get('/api/notifications').json()['unread']==1
     assert TestClient(a.app).get('/api/notifications').status_code==401
     assert TestClient(a.app).get('/api/events').status_code==401
+
+def test_native_mail_feed_is_account_scoped_and_excludes_other_events(env):
+    admin,agent,other,_=env
+    mid=newmail('native-first')
+    first=agent.get('/api/notifications/state').json()['mail_latest']
+    assert first>0
+    assert post(admin,f'/api/messages/{mid}/action',{'action':'assign','target':uid(agent)}).status_code==200
+    state=agent.get('/api/notifications/state').json()
+    assert state['mail_latest']==first and state['latest']>first
+    newer=newmail('native-second')
+    latest=agent.get('/api/notifications/state').json()['mail_latest']
+    items=agent.get('/api/notifications/new-mail',params={'after':first,'through':latest}).json()['items']
+    assert items==[{'id':latest,'message_id':newer}]
+    assert other.get('/api/notifications/new-mail',params={'after':latest-1,'through':latest}).json()['items']==[]
+    assert agent.get('/api/notifications/new-mail',params={'after':latest,'through':latest}).json()['items']==[]
+    assert TestClient(a.app).get('/api/notifications/new-mail',params={'after':0,'through':latest}).status_code==401
+    assert admin.get('/notification-worker.js').headers['content-type'].startswith('application/javascript')
+    assert admin.get('/notification-worker.js').headers['service-worker-allowed']=='/'

@@ -142,7 +142,8 @@ def notification_snapshot(c,uid):
     latest,unread=c.execute('SELECT coalesce(max(id),0),coalesce(sum(seen=0),0) FROM notifications WHERE user_id=?',(uid,)).fetchone()
     marks=tuple(sorted(CHANGES));qs=','.join('?' for _ in marks)
     rev=c.execute('SELECT coalesce(max(id),0) FROM audit WHERE action IN ('+qs+')',marks).fetchone()[0]
-    return {'latest':latest,'unread':unread,'revision':rev}
+    mail_latest=c.execute("SELECT coalesce(max(id),0) FROM notifications WHERE user_id=? AND kind='receive'",(uid,)).fetchone()[0]
+    return {'latest':latest,'unread':unread,'revision':rev,'mail_latest':mail_latest}
 def install(a):
     app=a.app
     @app.post('/api/login/verify')
@@ -244,6 +245,13 @@ def install(a):
             if not verify_second(c,a,row,v.code):raise HTTPException(403,'需要有效的动态验证码或恢复码')
             codes=new_codes(c,u['id']);a.audit(c,u,None,'totp_recovery_refresh')
         return {'recovery_codes':codes}
+    @app.get('/api/notifications/state')
+    def native_state(u=Depends(a.user)):
+        with a.db() as c:return notification_snapshot(c,u['id'])
+    @app.get('/api/notifications/new-mail')
+    def new_mail(after:int=0,through:int=0,u=Depends(a.user)):
+        if after<0 or through<after:raise HTTPException(400,'无效通知游标')
+        with a.db() as c:return {'items':[dict(r) for r in c.execute("SELECT id,message_id FROM notifications WHERE user_id=? AND kind='receive' AND id>? AND id<=? ORDER BY id LIMIT 100",(u['id'],after,through))]}
     @app.get('/api/notifications')
     def notifications(u=Depends(a.user)):
         with a.db() as c:

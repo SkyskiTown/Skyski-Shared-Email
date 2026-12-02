@@ -51,7 +51,7 @@ function mountBodySizing(el){
 function headerField(root,label,value,limit){let el=field(root,label,singleLineHeader(value),'textarea');el.className='mail-header-field';el.rows=1;el.wrap='soft';el.maxLength=limit;el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault()});return el}
 function normalizeHeaderField(el){const value=singleLineHeader(el.value);if(value!==el.value){const pos=el.selectionStart;el.value=value;if(typeof pos==='number')el.setSelectionRange(pos,pos)}fitHeaderField(el)}
 
-async function boot(){try{me=await api('/me')}catch{me=null} $('login').hidden=!!me;$('workspace').hidden=!me;$('logout').hidden=!me;const roleName=me?({admin:'管理员',supervisor:'主管',agent:'处理人员'}[me.role]||me.role):'';$('who').textContent=me?(me.name===roleName?me.name:me.name+' · '+roleName):'';layout?.loggedIn(!!me&&!me.must_change_password);window.SkyskiUI?.setUser(me?.id??null);stopEvents();$('verifyform').hidden=true;$('loginform').hidden=!!me;$('forced-password').hidden=!me?.must_change_password;if(!me)return;if(me.must_change_password){$('login').hidden=false;$('workspace').hidden=true;return}let nav=$('nav');nav.replaceChildren();for(let k of ['open','drafts','out','audit','users']){if((k==='audit'&&!manager())||(k==='users'&&me.role!=='admin'))continue;let v=({open:'收件箱',out:'已发送'})[k]||states[k];let b=button(v,()=>switchTo(k==='open'?(inboxModes.includes(mode)?mode:'open'):k));layout?.decorateNav(b,k,v);nav.append(b)}let filters=$('inbox-filters');filters.replaceChildren();for(let [k,label] of inboxFilters){let b=button(label,()=>switchTo(k));b.dataset.filter=k;filters.append(b)}$('advanced-settings').hidden=me.role!=='admin';$('automation-links').replaceChildren();if(me.role==='admin'){for(let [k,label] of [['policy','AI 分类规则'],['rules','邮件自动处理规则']]){$('automation-links').append(button(label,async()=>{await switchTo(k);if(mode===k)document.querySelector('.account-menu').open=false}))}}updateNavigation(mode);await loadAccounts();await loadList();startEvents()}
+async function boot(){try{me=await api('/me')}catch{me=null} $('login').hidden=!!me;$('workspace').hidden=!me;$('logout').hidden=!me;const roleName=me?({admin:'管理员',supervisor:'主管',agent:'处理人员'}[me.role]||me.role):'';$('who').textContent=me?(me.name===roleName?me.name:me.name+' · '+roleName):'';layout?.loggedIn(!!me&&!me.must_change_password);window.SkyskiUI?.setUser(me?.id??null);stopEvents();$('verifyform').hidden=true;$('loginform').hidden=!!me;$('forced-password').hidden=!me?.must_change_password;if(!me)return;if(me.must_change_password){$('login').hidden=false;$('workspace').hidden=true;return}let nav=$('nav');nav.replaceChildren();for(let k of ['open','drafts','out','audit','users']){if((k==='audit'&&!manager())||(k==='users'&&me.role!=='admin'))continue;let v=({open:'收件箱',out:'已发送'})[k]||states[k];let b=button(v,()=>switchTo(k==='open'?(inboxModes.includes(mode)?mode:'open'):k));layout?.decorateNav(b,k,v);nav.append(b)}let filters=$('inbox-filters');filters.replaceChildren();for(let [k,label] of inboxFilters){let b=button(label,()=>switchTo(k));b.dataset.filter=k;filters.append(b)}$('advanced-settings').hidden=me.role!=='admin';$('automation-links').replaceChildren();if(me.role==='admin'){for(let [k,label] of [['policy','AI 分类规则'],['rules','邮件自动处理规则']]){$('automation-links').append(button(label,async()=>{await switchTo(k);if(mode===k)document.querySelector('.account-menu').open=false}))}}updateNavigation(mode);await loadAccounts();await loadList();startEvents();const link=new URLSearchParams(location.search),mid=Number(link.get('mail')),uid=Number(link.get('account'));if(mid>0&&uid===me.id){history.replaceState(null,'',location.pathname);await openNotifiedMail(mid)}}
 async function loadAccounts(){accounts=await api('/accounts');let a=$('accounts');a.replaceChildren();for(let p of ['gmail','outlook']){let v=accounts[p];a.append(E('strong',pn(p)+(p==='gmail'?'（默认）':'')),E('div',v.address||'未连接','muted'),E('div',({ok:'同步正常',error:'同步异常',not_connected:'未同步'}[v.state]||v.state)+(v.error?' · '+v.error:''),'muted'));if(me.role==='admin'&&v.configured){let l=E('a',v.address?'重新授权':'连接邮箱');l.href='/oauth/'+p+'/start';a.append(l)}}}
 async function switchTo(k){
  if(!await leaveEditor())return;++viewEpoch;mode=k;selected=null;layout?.reset();updateNavigation(k);$('detail').replaceChildren(emptyReading());if(layout)delete $('detail').dataset.view;await loadList();if(mode!==k)return;if(k==='policy')await showPolicy();if(k==='rules')await showRuleForm();
@@ -270,7 +270,7 @@ function showAccount(u){
    try{await api('/admin/users/'+u.id+'/state','POST',{active:!u.active,current_password:reauth.value});notice(u.active?'账户已停用':'账户已启用');const rows=await api('/admin/users');await loadList();showAccount(rows.find(x=>x.id===u.id))}finally{reauth.value='';state.disabled=false}
  });
  panel.append(state,E('p','停用后不能登录，也不能被分配新任务。管理员可重新分配原有待处理邮件；正在进行且已被服务端接收的操作可能完成。','muted'),E('hr'),E('h3','重置密码'));
- const p=passwordField(panel,'临时密码','new-password'),q=passwordField(panel,'确认临时密码','new-password');
+ const p=passwordField(panel,'新临时密码','new-password'),q=passwordField(panel,'再次输入临时密码','new-password');
  const reset=button('重置密码',async()=>{
    const value=checkedPassword(p,q);if(!reauth.value)throw Error('请输入管理员当前密码');
    if(!confirm('确认重置？已有会话将失效，用户下次登录须修改临时密码，原二步验证保持启用。'))return;
@@ -311,39 +311,91 @@ async function openSecurity(){
  }
  d.append(button('关闭',()=>d.close()));
 }
-const notificationNames={receive:'新邮件',assign:'任务分配',note:'内部留言',draft_submit:'草稿待审核',draft_approve:'草稿审核通过',draft_reject:'草稿退回',send_unknown:'发件结果待核实',send_upload_paused:'附件上传暂停',send_accepted:'邮箱已接受发件请求'};
-let events=null,lastEvent=null,notificationDialog=null,loginChallenge=null;
-function stopEvents(){events?.close();events=null;lastEvent=null}
-function showUnread(n){const el=$('notification-count');el.textContent=n>99?'99+':String(n);el.hidden=!n;$('notifications-toggle').setAttribute('aria-label','通知'+(n?'，'+n+'条未读':''))}
-async function drawNotifications(d){
- const data=await api('/notifications');if(!d.open)return;
- showUnread(data.unread);d.replaceChildren(E('h2','实时通知'),E('p',data.unread+' 条未读 · 显示最近100条','muted'));
- const list=E('div','','notification-list');
- for(const item of data.items){
-   const name=notificationNames[item.kind]||'系统通知';
-   const row=button((item.seen?'':'● ')+name+' · '+dt(item.ts),async()=>{
-     await api('/notifications/read','POST',{ids:[item.id]});await drawNotifications(d);
-     if(item.draft_id||item.message_id){
-       d.close();if(item.draft_id){await switchTo('drafts');if(mode==='drafts')await showDraft(item.draft_id)}else{await switchTo('all');if(mode==='all')await showMail(item.message_id,true)}
-     }
-   },'notification-row'+(item.seen?'':' notification-unread'));
-   list.append(row);
- }
- if(!data.items.length)list.append(E('p','暂无通知','muted'));
- d.append(list,button('全部标为已读',async()=>{await api('/notifications/read','POST',{through:data.latest});await drawNotifications(d)}),button('关闭',()=>d.close()));
-}
-async function openNotifications(){const d=secureDialog('实时通知');notificationDialog=d;d.addEventListener('close',()=>{if(notificationDialog===d)notificationDialog=null},{once:true});await drawNotifications(d)}
-let endingSession=false;
+// Browser-native mail notifications, not an in-page notification center.
+let events=null,lastEvent=null,loginChallenge=null,endingSession=false;
+let mailCursor=null,mailQueue=Promise.resolve(),workerRegistration=null,sessionGeneration=0;
+function stopEvents(){events?.close();events=null;lastEvent=null;mailCursor=null;sessionGeneration++}
 function endSession(){if(endingSession)return;endingSession=true;stopEvents();if(activeEditor?.dirty())alert('登录会话已经失效。尚未保存的邮件内容无法继续提交，请重新登录。');location.reload()}
-function startEvents(){
- stopEvents();if(!me||me.must_change_password||typeof EventSource==='undefined')return;
- events=new EventSource('/api/events');
- events.addEventListener('change',e=>{
-   const data=JSON.parse(e.data),previous=lastEvent;lastEvent=data;showUnread(data.unread);
-   if(previous&&data.latest>previous.latest&&data.unread)notice('收到新通知，请查看通知中心');
-   if(notificationDialog?.open&&(!previous||data.latest!==previous.latest||data.unread!==previous.unread))drawNotifications(notificationDialog).catch(()=>{});
-   if(previous&&data.revision!==previous.revision&&!['users','rules','policy'].includes(mode))loadList().catch(()=>{});
+function browserNoticeAvailable(){return window.isSecureContext&&typeof Notification!=='undefined'}
+function refreshNotificationSetting(){
+ const b=$('browser-notification-settings');
+ if(!browserNoticeAvailable()){b.textContent='浏览器通知（需 HTTPS 或支持的浏览器）';return}
+ b.textContent=Notification.permission==='granted'?'浏览器通知：已允许':Notification.permission==='denied'?'浏览器通知：已阻止':'启用浏览器通知';
+}
+async function notificationWorker(){
+ if(!('serviceWorker' in navigator))return null;
+ if(!workerRegistration)workerRegistration=navigator.serviceWorker.register('/notification-worker.js',{scope:'/'}).then(()=>navigator.serviceWorker.ready).catch(()=>{workerRegistration=null;return null});
+ return workerRegistration;
+}
+async function requestBrowserNotifications(){
+ if(!browserNoticeAvailable()){notice('浏览器通知需要 HTTPS（本机 localhost 除外）及浏览器支持');return}
+ if(Notification.permission==='denied'){notice('请在浏览器地址栏的网站权限中允许通知');return}
+ const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+ refreshNotificationSetting();
+ if(permission==='granted'){
+   // No synthetic "test mail": only newly arrived real server-side messages generate notifications.
+   notificationWorker().catch(()=>{});
+   notice('已允许浏览器通知，新邮件到达后将自动提醒');
+ }else notice('尚未允许通知，可随时在浏览器网站权限中修改');
+}
+function cursorKey(uid){return 'skyski-native-mail-cursor:'+uid}
+function savedCursor(uid){try{const v=localStorage.getItem(cursorKey(uid));return v!==null&&/^\d+$/.test(v)?Number(v):null}catch{return null}}
+function rememberCursor(uid,n){mailCursor=n;try{localStorage.setItem(cursorKey(uid),String(n))}catch{}}
+async function displayMailNotification(item,uid,generation){
+ if(!me||me.id!==uid||generation!==sessionGeneration||!browserNoticeAvailable()||Notification.permission!=='granted')return false;
+ const options={body:'收到一封新邮件，点击查看。',icon:'/static/skyski.png',tag:'skyski-mail-'+uid+'-'+item.message_id,data:{uid,mid:item.message_id}};
+ const reg=await notificationWorker();
+ if(!me||me.id!==uid||generation!==sessionGeneration||Notification.permission!=='granted')return false;
+ if(reg){try{await reg.showNotification('Skyski 协作邮件中心',options);return true}catch{/* Desktop fallback for browsers without persistent notification support. */}}
+ try{
+   const n=new Notification('Skyski 协作邮件中心',options);
+   n.onclick=()=>{window.focus();if(me?.id===uid)openNotifiedMail(item.message_id).catch(e=>notice(e.message));n.close()};
+   return true;
+ }catch{return false}
+}
+async function openNotifiedMail(mid){
+ if(!Number.isSafeInteger(mid)||mid<=0||!me||me.must_change_password)return;
+ if(!await leaveEditor())return;
+ await switchTo('all');if(mode==='all')await showMail(mid,true);
+}
+function processMailEvents(data){
+ const uid=me?.id,generation=sessionGeneration,latest=data.mail_latest;
+ if(!uid||!Number.isSafeInteger(latest))return;
+ mailQueue=mailQueue.catch(()=>{}).then(async()=>{
+   if(!me||me.id!==uid||generation!==sessionGeneration)return;
+   const run=async()=>{
+     if(!me||me.id!==uid||generation!==sessionGeneration)return;
+     const stored=savedCursor(uid);
+     // Initial login establishes a baseline, never floods the desktop with historical mail.
+     if(mailCursor===null||latest<mailCursor){rememberCursor(uid,latest);return}
+     const current=Math.max(mailCursor,stored===null||stored>latest?0:stored);
+     if(!browserNoticeAvailable()||Notification.permission!=='granted'){rememberCursor(uid,latest);return}
+     let cursor=current;
+     while(cursor<latest){
+       const result=await api('/notifications/new-mail?after='+cursor+'&through='+latest);
+       if(!me||me.id!==uid||generation!==sessionGeneration)return;
+       if(!result.items.length){rememberCursor(uid,latest);return}
+       for(const item of result.items){
+         if(!await displayMailNotification(item,uid,generation))return;
+         if(generation!==sessionGeneration)return;
+         cursor=item.id;rememberCursor(uid,cursor);
+       }
+     }
+   };
+   // One tab per account delivers each notification when the browser supports Web Locks.
+   if(navigator.locks?.request)await navigator.locks.request('skyski-native-mail-'+uid,run);else await run();
  });
+}
+function handleEvent(data){
+ const previous=lastEvent;lastEvent=data;refreshNotificationSetting();processMailEvents(data);
+ if(previous&&data.revision!==previous.revision&&!['users','rules','policy'].includes(mode))loadList().catch(()=>{});
+}
+function startEvents(){
+ stopEvents();refreshNotificationSetting();if(!me||me.must_change_password)return;
+ if(browserNoticeAvailable()&&Notification.permission==='granted')notificationWorker().catch(()=>{});
+ if(typeof EventSource==='undefined'){api('/notifications/state').then(handleEvent).catch(()=>{});return}
+ events=new EventSource('/api/events');
+ events.addEventListener('change',e=>handleEvent(JSON.parse(e.data)));
  events.addEventListener('session-ended',endSession);
  events.onerror=()=>{api('/me').catch(e=>{if(e.status===401)endSession()})};
 }
@@ -353,7 +405,7 @@ $('verify-cancel').onclick=()=>{loginChallenge=null;$('login-code').value='';$('
 $('forced-password').onsubmit=async e=>{e.preventDefault();try{const n=checkedPassword($('forced-new'),$('forced-confirm'));await api('/security/password','POST',{current_password:$('forced-current').value,new_password:n});location.reload()}catch(e){notice(e.message)}};
 $('forced-cancel').onclick=async()=>{await api('/logout','POST',{});location.reload()};
 $('security-settings').onclick=()=>openSecurity().catch(e=>notice(e.message));
-$('notifications-toggle').onclick=()=>openNotifications().catch(e=>notice(e.message));$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications').then(data=>showUnread(data.unread)).catch(()=>{});if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
+$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
 
 function priorityLabel(v){return ({low:'低',normal:'普通',high:'高'})[v]||v}
 function selectField(root,label,options,value){let el=field(root,label,'','select');for(let [k,n] of options){let o=E('option',n);o.value=k;el.append(o)}el.value=value;return el}
