@@ -1,4 +1,4 @@
-协作邮件中心 v0.9.4 - 草稿审核与 AI 辅助处理
+协作邮件中心 v0.9.5 - 草稿审核与 AI 辅助处理
 
 部署前请先阅读 安装前提与环境依赖 (README-Requirements.md). 
 
@@ -28,11 +28,13 @@ AI 使用可配置的 Chat Completions 兼容接口. OpenAI 官方接口说明: 
 
 在 .env 中增加或修改以下设置 (Windows 可双击 Configure.cmd; Docker 使用文本编辑器). 不要公开真实 API 密钥. 
 
+
 REQUIRE_REVIEW=true
 AI_MODE=manual
 AI_BASE_URL=https://api.openai.com/v1
 AI_MODEL=你的API模型名称
 AI_API_KEY=你的API密钥
+
 
 AI_MODE 可设置为 off (关闭), manual (人工点击分析), auto (自动分析新增的去重后邮件, 也允许手动请求). 建议先使用 manual 测试再开启 auto. 自动模式可能分析首次同步导入的历史邮件 (SYNC_DAYS 默认 30 天), 并非仅分析当日到达的邮件; 请考虑费用和隐私. 已有数据库的旧邮件不会在升级时自动补入 AI 队列, 可手动发起分析. AI 开启期间, 每约 5 秒检查一次队列, 每次处理一条, 失败后需人工重试; 不会无限自动重试. 若配置错误, 不会生成自动队列, 修正后可手动分析此前邮件. 
 
@@ -56,11 +58,11 @@ Docker: 在原 Compose 项目目录更新代码及配置模板, 保留原 .env �
 
 测试范围
 
-v0.9.4 的 Python 回归测试 41 项及 JavaScript 测试 10 项均通过. 真实 Windows 批处理, Docker 容器, Gmail, Outlook 和 AI 模型接口未实际联调; Chromium 本地访问受环境策略限制, 浏览器端到端测试未完成; 模拟测试不等于生产环境验收. 详见 TEST-REPORT.txt. 
+Python 58/58, JavaScript 10/10 通过. Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt. 
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 阅读邮件及 AI 辅助处理入口
 
@@ -73,4 +75,3 @@ v0.9.4 的 Python 回归测试 41 项及 JavaScript 测试 10 项均通过. 真�
 草稿提交审核后处于待审核状态
 
 图片: 草稿提交审核后处于待审核状态 (docs/screenshots/pending-review.png)
-

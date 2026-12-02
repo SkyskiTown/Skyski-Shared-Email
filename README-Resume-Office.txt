@@ -1,4 +1,4 @@
-协作邮件中心 v0.9.4 - Office 版式, 转发附件及断点续传
+协作邮件中心 v0.9.5 - Office 版式, 转发附件及断点续传
 
 部署前请先阅读 安装前提与环境依赖 (README-Requirements.md). 
 
@@ -11,12 +11,16 @@ Windows:
 1. 从 https://www.libreoffice.org/download/download-libreoffice/ 安装 Windows 版 LibreOffice. 
 2. 停止程序, 双击 Configure.cmd 打开 .env, 添加以下配置: 
 
+
 OFFICE_LAYOUT_ENABLED=true
 SOFFICE_PATH=
 
+
 3. 如果程序未找到 LibreOffice, 将 SOFFICE_PATH 设置为实际可执行文件的完整路径, 例如: 
 
+
 SOFFICE_PATH=C:\Program Files\LibreOffice\program\soffice.com
+
 
 4. 双击 Start.cmd, 再打开附件的“在线预览”. 
 
@@ -53,11 +57,11 @@ Microsoft Graph 大附件: https://learn.microsoft.com/en-us/graph/outlook-large
 
 LibreOffice 命令行: https://help.libreoffice.org/latest/zh-CN/text/shared/guide/start_parameters.html
 
-实际 LibreOffice 转换在 Linux 测试成功; Outlook 续传和发件使用模拟接口. Windows 实机, Docker 构建, 真实邮箱联调, 真实浏览器端到端及会话查询兼容性尚未验证. 详见 TEST-REPORT.txt. 
+Linux 实际 LibreOffice 转换及真实浏览器断点续传均通过. Outlook 远端续传和发件采用模拟接口, 实际会话兼容性仍需验证. Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt. 
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 本地 LibreOffice 实际渲染的 DOCX 测试附件
 
@@ -66,4 +70,3 @@ LibreOffice 命令行: https://help.libreoffice.org/latest/zh-CN/text/shared/gui
 邮件附件栏
 
 图片: 邮件附件栏 (docs/screenshots/attachments.png)
-

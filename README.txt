@@ -1,9 +1,11 @@
-Skyski 协作邮件中心 v0.9.4
+Skyski 协作邮件中心 v0.9.5
+
+v0.9.5 新增收件人智能地址色块, 暗黑模式与自定义外观, 并修复 Windows 安装初始化问题. 详见 外观设置 (README-Appearance.md). 
 
 v0.9.4 新增个人及共享邮件模板, HTML 邮件信纸 (含内嵌背景图), 以及收件人和主题输入框随内容自动增高及缩回功能. 自动换行只影响界面显示, 不会在发送的邮件头中加入换行符. 草稿自动保存及审核机制保持不变. 详见 README-Templates.md 和 README-Stationery.md. 
 
 
-可自行部署的开发预览版. Gmail 为默认发件邮箱及重复邮件首选显示来源, Outlook 可独立收件和发件. 所有处理人员使用各自的本地账号登录. 
+可自行部署的 v0.9.5 版本. Gmail 为默认发件邮箱及重复邮件首选显示来源, Outlook 可独立收件和发件. 所有处理人员使用各自的本地账号登录. 
 
 下一步计划
 
@@ -14,7 +16,7 @@ v0.9.4 新增个人及共享邮件模板, HTML 邮件信纸 (含内嵌背景图)
 
 界面配色
 
-采用已确认的明亮层级配色, 保留顶栏分隔线及原有布局. v0.9.4 保留 v0.9.3 的配色和栏目布局. 
+采用已确认的明亮层级配色, 保留顶栏分隔线及原有布局. 保留默认浅色布局及透明图标, 支持暗黑, 跟随设备, 定时切换及自定义外观. 
 
 已实现功能
 
@@ -39,11 +41,11 @@ v0.9.4 新增个人及共享邮件模板, HTML 邮件信纸 (含内嵌背景图)
 
 安装前提与环境依赖
 
-请先阅读 安装前提与环境依赖 (README-Requirements.md). Windows 10/11 64 位需 Python 3.12/3.13 64 位 (含 pip, venv); Linux/飞牛 OS 需 Docker Engine 与 Compose v2, 容器自带 Python 3.12. 两版均需现代浏览器及可用磁盘空间, 建议 2 核, 4 GB RAM, 10 GB 可用空间 (非实测最低值), 多人或 Office 预览建议 8 GB RAM. 默认监听 127.0.0.1:8080. 安装依赖需要联网; 邮箱 OAuth, AI, Office 预览和远程 HTTPS 的具体条件及完整依赖版本见上述文档. 普通运行无需 Node.js 或外部数据库. 
+请先阅读 安装前提与环境依赖 (README-Requirements.md). Windows Server 2022 64 位 (已验证)或 Windows 10/11 64 位 (未单独实测)需 Python 3.12/3.13 64 位 (含 pip, venv); Linux/飞牛 OS 需 Docker Engine 与 Compose v2, 容器自带 Python 3.12. 两版均需现代浏览器及可用磁盘空间, 建议 2 核, 4 GB RAM, 10 GB 可用空间 (非实测最低值), 多人或 Office 预览建议 8 GB RAM. 默认监听 127.0.0.1:8080. 安装依赖需要联网; 邮箱 OAuth, AI, Office 预览和远程 HTTPS 的具体条件及完整依赖版本见上述文档. 普通运行无需 Node.js 或外部数据库. 
 
 安装与部署
 
-Windows 原生版与 Linux (Docker) 版共享核心代码及网页界面. 请下载与你的运行环境对应的部署包. GitHub 仓库中的 packages 目录提供两个平台 ZIP; 若从源码构建, 可运行 python scripts/build_packages.py (需要 Git 和 Python). 
+Windows 原生版与 Linux (Docker) 版共享核心代码及网页界面. 请下载与你的运行环境对应的部署包. GitHub v0.9.5 Release (https://github.com/SkyskiTown/Skyski-Shared-Email/releases/tag/v0.9.5) 和 packages 目录提供两个平台 ZIP; 若从源码构建, 可运行 python scripts/build_packages.py (需要 Git 和 Python). 
 
 - Windows 原生部署 (README-Windows.md): 安装 Python 3.12/3.13 后运行 Install.cmd, Configure.cmd 与 Start.cmd. 
 - Linux (Docker) 部署 (README-Docker.md): 安装 Docker 与 Compose v2 后配置 .env, 构建镜像, 初始化管理员并启动. 
@@ -80,6 +82,7 @@ Windows 的 data 目录或 Docker 命名数据卷 inbox-data 保存数据库, �
 
 开发测试
 
+
 python -m venv .venv
 Linux/macOS: source .venv/bin/activate
 Windows: .venv\Scripts\activate
@@ -87,11 +90,16 @@ pip install -r requirements.txt
 pip install pytest httpx
 python -m pytest -q
 
+
 测试使用临时 SQLite 数据库, 模拟邮件和模拟发件接口, 不连接真实邮箱, 也不会发送真实邮件. 
+
+验证结果
+
+Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt. 
 
 当前限制
 
-本版是开发预览, 不是生产版本. 归档, 已读及任务状态仅作用于统一收件箱, 不会修改原邮箱; 已发送列表只记录系统内发送的邮件. 同步是有限时间范围的收件箱轮询, 而非服务商历史增量同步; 停机超过 SYNC_DAYS 可能漏掉邮件, 已经离开原收件箱的邮件也不会自动导入. 界面每 12 秒刷新列表, 尚未实现 WebSocket; 列表最多显示 300 条, 可搜索. 尚未提供自动发送队列, 手动拆分或用户停用界面. 当前使用 SQLite 替代原方案的 PostgreSQL, 以减少试用部署步骤. 真实 OAuth, 服务商接口和 Docker 构建尚未在本次环境中实测; 没有向任何账户发送邮件. 原邮箱直接发生的操作无法归因到本系统的用户. 
+本版已通过自动化回归, 尚未完成生产安全审计及真实邮箱联调. 归档, 已读及任务状态仅作用于统一收件箱, 不会修改原邮箱; 已发送列表只记录系统内发送的邮件. 同步是有限时间范围的收件箱轮询, 而非服务商历史增量同步; 停机超过 SYNC_DAYS 可能漏掉邮件, 已经离开原收件箱的邮件也不会自动导入. 界面每 12 秒刷新列表, 尚未实现 WebSocket; 列表最多显示 300 条, 可搜索. 尚未提供自动发送队列, 手动拆分或用户停用界面. 当前使用 SQLite 替代原方案的 PostgreSQL, 以减少试用部署步骤. OAuth 和服务商接口为模拟测试; Docker 构建及 Windows Server 2022 启动器已通过验证, 没有向真实邮箱发送邮件. 原邮箱直接发生的操作无法归因到本系统的用户. 
 
 官方接口参考: 
 - https://developers.google.com/workspace/gmail/api/reference/rest
@@ -107,7 +115,7 @@ python -m pytest -q
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 统一收件箱
 
@@ -127,4 +135,20 @@ HTML 信纸设计器
 
 
 
-开发版新增收件人地址色块、暗黑模式、定时切换及自定义外观，详见 README-Appearance.txt。此前的截图和部署包仍为上一发布版本。
+v0.9.5 新增收件人地址色块, 暗黑模式, 定时切换及自定义外观, 详见 收件人和外观设置 (README-Appearance.md). 
+
+收件人地址色块
+
+图片: 收件人地址色块 (docs/screenshots/recipient-chips.png)
+
+暗黑模式设置
+
+图片: 暗黑模式设置 (docs/screenshots/appearance-dark-settings.png)
+
+暗黑模式编辑邮件
+
+图片: 暗黑模式编辑邮件 (docs/screenshots/dark-compose.png)
+
+自定义外观
+
+图片: 自定义外观 (docs/screenshots/appearance-custom.png)

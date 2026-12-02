@@ -1,4 +1,4 @@
-# 协作邮件中心 v0.9.4 - 发件附件
+# 协作邮件中心 v0.9.5 - 发件附件
 
 部署前请先阅读 [安装前提与环境依赖](README-Requirements.md)。
 
@@ -33,11 +33,11 @@
 - Gmail MIME 发件：https://developers.google.com/workspace/gmail/api/guides/sending
 - Microsoft Graph MIME 发件：https://learn.microsoft.com/en-us/graph/outlook-send-mime-message
 
-本版本为开发预览版，真实 Gmail、Outlook 发件及 Windows/Docker 实机部署仍需验证。
+Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际构建与部署、Linux 后端及真实 Chromium 回归均通过。真实 Gmail、Outlook 及 AI 服务仍未联调；Windows 10/11 桌面环境未单独实测。详见 TEST-REPORT.txt。
 
 ## 实际运行截图
 
-以下为实际程序浏览器截图，使用测试邮件和临时数据库。全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **编辑草稿并上传测试附件（测试传输限速）**
 
@@ -46,4 +46,3 @@
 **邮件附件栏与下载/预览入口**
 
 ![邮件附件栏与下载/预览入口](docs/screenshots/attachments.png)
-

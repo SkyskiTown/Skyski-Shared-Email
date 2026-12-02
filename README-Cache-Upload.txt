@@ -1,4 +1,4 @@
-协作邮件中心 v0.9.4 - 附件缓存与上传续传
+协作邮件中心 v0.9.5 - 附件缓存与上传续传
 
 部署前请先阅读 安装前提与环境依赖 (README-Requirements.md). 
 
@@ -38,11 +38,11 @@
 
 验证范围
 
-测试采用临时数据库, 模拟邮件服务和浏览器上传逻辑. 真实 Gmail, Outlook, AI 服务, Windows 部署及 Docker 构建仍需实际环境验证. 详见 TEST-REPORT.txt. 
+Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt.  实际浏览器上传中断与恢复已通过. 
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 重复打开附件时命中服务器预览缓存
 
@@ -51,4 +51,3 @@
 浏览器上传进度及确认速度 (测试传输限速)
 
 图片: 浏览器上传进度及确认速度 (测试传输限速) (docs/screenshots/upload-speed.png)
-

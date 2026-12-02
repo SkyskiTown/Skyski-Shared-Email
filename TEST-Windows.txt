@@ -1,15 +1,6 @@
-Shared Inbox v0.6.0 - 自动化测试报告
-环境：Linux，Python、Node.js、LibreOffice 25.2.3.2。
-
-Python pytest：34 passed（25.63 秒）。
-原有 30 项回归测试通过，包括原 Windows 原生启动器的 POSIX 集成测试。
-新增 4 项测试：
-1. 原邮件附件继承、权限、幂等、草稿历史版本、审核失效、回复不继承、模拟 Gmail 发件保留原附件。
-2. 转发超限时原子回滚，不留下部分草稿。
-3. 模拟 Outlook 断点、持久化检查点和重启恢复、仅原发件人可继续、最终发送超时不重发、会话 URL 不对外暴露。
-4. 实际使用 LibreOffice 转换 DOCX（第二页）、XLSX、PPTX 为图像版式预览。
-JavaScript Node：3 passed（自动保存、并发编辑、附件上传互锁）。
-Python compileall、JavaScript node --check：通过。
-总计：37/37 自动化测试通过。
-
-真实 Gmail、Outlook、AI 接口未联调；没有实际发送邮件。Outlook 会话查询兼容性、真实会话过期、真实浏览器端到端测试、Windows 实机、Docker 构建和部署尚未验证。未对 Office 版式进行逐像素一致性检查；LibreOffice 不保证与 Microsoft Office 完全一致。Office 预览默认关闭，启用需要本地 LibreOffice；安全过滤不是完整沙箱。
+Skyski v0.9.5 Windows 原生部署验证
+Windows Server 2022 64 位, Python 3.12 与 3.13.
+两种 Python 分别通过 19 项源码及 3 项解压包测试.
+UTF-8 配置、管理员初始化、密码确认、重复安装保留数据、启动、状态、重复启动保护、登录及停止均已验证.
+未单独实测 Windows 10/11 桌面, 未人工逐项双击 CMD 或真实邮箱联调.
+记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46786147635

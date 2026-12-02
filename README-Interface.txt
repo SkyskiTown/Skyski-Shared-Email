@@ -1,4 +1,4 @@
-Skyski 协作邮件中心 v0.9.4 - 新版界面
+Skyski 协作邮件中心 v0.9.5 - 新版界面
 
 部署前请先阅读 安装前提与环境依赖 (README-Requirements.md). 
 
@@ -22,11 +22,13 @@ AI 分类与邮件自动处理规则不再占用主导航, 管理员可以在系
 
 测试与限制
 
-本说明采用 Chromium 运行实际 v0.9.4 HTML, CSS 与 JavaScript 的截图, 通过测试桥接连接本地 FastAPI 与临时 SQLite 数据库. 浏览器直接访问本机 HTTP 受环境策略限制. 测试邮件, 附件及账号均为虚构示例, 不连接真实邮箱; Windows 和 Docker 实机部署仍待验证. 收件正文继续采用安全的纯文本显示. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
+
+Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt.  收件正文继续采用安全的纯文本显示. 
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 收件箱
 
@@ -50,4 +52,24 @@ AI 分类与邮件自动处理规则不再占用主导航, 管理员可以在系
 
 
 
-开发版新增收件人地址色块、暗黑模式、定时切换及自定义外观，详见 README-Appearance.txt。此前的截图和部署包仍为上一发布版本。
+v0.9.5 新增收件人地址色块, 暗黑模式, 定时切换及自定义外观, 详见 收件人和外观设置 (README-Appearance.md). 
+
+收件人地址色块
+
+图片: 收件人地址色块 (docs/screenshots/recipient-chips.png)
+
+暗黑模式设置
+
+图片: 暗黑模式设置 (docs/screenshots/appearance-dark-settings.png)
+
+暗黑模式编辑邮件
+
+图片: 暗黑模式编辑邮件 (docs/screenshots/dark-compose.png)
+
+自定义外观
+
+图片: 自定义外观 (docs/screenshots/appearance-custom.png)
+
+移动端编辑
+
+图片: 移动端编辑 (docs/screenshots/mobile-compose.png)

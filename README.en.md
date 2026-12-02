@@ -1,13 +1,13 @@
-# Skyski Shared Email v0.9.4
+# Skyski Shared Email v0.9.5
 
 v0.9.4: Personal/shared mail templates and HTML stationery, with embedded images and fallback text. Recipient and subject fields in the editor expand and shrink as text wraps; wrapping never adds line breaks to the sent headers. Existing review and autosave rules remain in force.
 
 
-Development preview; not a verified production release.
+Version 0.9.5 passed automated regression; production security audit and live mailbox integration remain pending.
 
 ## Next steps
 
-Validate live Gmail and Outlook integration and real Windows/Docker deployments. Consult the original Chinese README for the version-specific limitations and deployment steps.
+Validate live Gmail, Outlook and AI integration and long-running operation. Consult the original Chinese README for the version-specific limitations and deployment steps.
 
 ## Version history
 
@@ -24,10 +24,11 @@ Validate live Gmail and Outlook integration and real Windows/Docker deployments.
 - v0.9.2: Remove email deletion; retain archiving.
 - v0.9.3: Approved brighter hierarchical interface theme.
 - v0.9.4: Personal/shared templates, HTML stationery and auto-growing header fields.
+- v0.9.5: Recipient chips, dark/system/scheduled appearance, custom palettes and Windows initialization fixes.
 
 ## Prerequisites
 
-Windows: 64-bit Windows 10/11 and 64-bit Python 3.12 (recommended) or 3.13 with pip and venv. Linux: maintained Docker Engine and Compose v2; the image supplies Python 3.12 and LibreOffice components. Suggested starting resources (not measured minimums): 2 CPU cores, 4 GB RAM and 10 GB free space; 8 GB RAM for multiple users or Office previews. Use a supported browser; port 8080 is bound to loopback by default. Install/build requires access to package/image repositories. Mail requires separately authorized Gmail API or Microsoft Graph OAuth applications and network access; AI is optional and off by default. Office layout preview is optional and off by default; Windows requires LibreOffice if enabled. Remote access should use HTTPS with a valid certificate and matching OAuth callback URLs. Runtime dependency ranges are in requirements.txt; development-only dependencies are in requirements-test.txt. No external SQL server or Node.js is required at runtime. See [full prerequisites and checks (Chinese)](README-Requirements.md). Native Windows and Docker deployment and live mailbox integration remain unverified.
+Windows: 64-bit Windows Server 2022 (tested) or Windows 10/11 (not separately tested) and 64-bit Python 3.12 (recommended) or 3.13 with pip and venv. Linux: maintained Docker Engine and Compose v2; the image supplies Python 3.12 and LibreOffice components. Suggested starting resources (not measured minimums): 2 CPU cores, 4 GB RAM and 10 GB free space; 8 GB RAM for multiple users or Office previews. Use a supported browser; port 8080 is bound to loopback by default. Install/build requires access to package/image repositories. Mail requires separately authorized Gmail API or Microsoft Graph OAuth applications and network access; AI is optional and off by default. Office layout preview is optional and off by default; Windows requires LibreOffice if enabled. Remote access should use HTTPS with a valid certificate and matching OAuth callback URLs. Runtime dependency ranges are in requirements.txt; development-only dependencies are in requirements-test.txt. No external SQL server or Node.js is required at runtime. See [full prerequisites and checks (Chinese)](README-Requirements.md). Windows Server 2022 native launcher (Python 3.12/3.13), Docker build and deployment, and real Chromium scenarios passed. Live mail and AI integrations remain unverified.
 
 ## Deployment
 
@@ -37,7 +38,7 @@ This English overview is an archival summary, not a complete translation of the 
 
 ## Actual browser screenshots
 
-Screenshots were captured from the running application using synthetic test data. All screenshots were recaptured after removing circular logo clipping, using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
+Screenshots were captured from the running application using synthetic test data. All screenshots were captured from v0.9.5 using the actual backend; these are not screenshots of a native Windows or Docker installation. No real email was sent.
 
 **Unified inbox**
 
@@ -53,4 +54,24 @@ Screenshots were captured from the running application using synthetic test data
 
 
 
-Development: recipient address chips and per-browser light/dark/system/scheduled appearance, custom palettes and density. See README-Appearance.md. Existing package screenshots are from the preceding release.
+Version 0.9.5 adds recipient address chips and per-browser appearance controls. See README-Appearance.md.
+
+**Recipient chips**
+
+![Recipient chips](docs/screenshots/recipient-chips.png)
+
+**Dark appearance settings**
+
+![Dark appearance settings](docs/screenshots/appearance-dark-settings.png)
+
+**Dark compose view**
+
+![Dark compose view](docs/screenshots/dark-compose.png)
+
+**Custom appearance**
+
+![Custom appearance](docs/screenshots/appearance-custom.png)
+
+**Mobile compose**
+
+![Mobile compose](docs/screenshots/mobile-compose.png)

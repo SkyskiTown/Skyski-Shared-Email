@@ -1,4 +1,4 @@
-协作邮件中心 v0.9.4 - Outlook 大附件与在线预览
+协作邮件中心 v0.9.5 - Outlook 大附件与在线预览
 
 部署前请先阅读 安装前提与环境依赖 (README-Requirements.md). 
 
@@ -41,11 +41,11 @@ Microsoft Graph 的附件上传接口支持单文件最高 150 MB, 但本项目�
 
 验证状态
 
-本版在 Linux 环境执行自动化测试. 真实 Gmail, Outlook, AI 接口, Windows 与 Docker 实机部署及真实浏览器端到端测试尚未完成. 详见 TEST-REPORT.txt. 
+Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt.  Outlook 大附件及远端传输使用模拟服务. 
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 文本附件在线预览
 
@@ -58,4 +58,3 @@ LibreOffice 版式预览
 浏览器至服务器的附件上传示例 (非 Outlook 远端传输)
 
 图片: 浏览器至服务器的附件上传示例 (非 Outlook 远端传输) (docs/screenshots/upload-speed.png)
-

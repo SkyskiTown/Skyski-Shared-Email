@@ -1,7 +1,12 @@
-Skyski v0.9.4 图文部署包验证
-Python 回归测试: 41 passed.
-JavaScript 回归测试: 10 passed.
-全部 24 张功能截图重新由实际 Chromium、FastAPI 与临时 SQLite 测试数据库生成. 旧版 3 张兼容路径截图同步更新. 图标保持原始透明 PNG, CSS border-radius:0.
-测试通过: 登录、收件、阅读、附件列表、文本预览、缓存命中、LibreOffice DOCX 版式预览、规则设置、自动保存、待审核、模板、信纸、输入框增高及缩回、实际服务器确认分片与上传速率.
-上传速度为测试限速, 未实测 Outlook 远端传输, 本轮未重测断点续传.
-未连接真实 Gmail/Outlook; 未执行 Windows 10/11 实机安装及 Docker 镜像构建.
+Skyski v0.9.5 完整回归验证
+已验证功能基线: 17a3fbbd2092ef29b3207bc19ab2981c0a663b9f
+通过记录: https://github.com/SkyskiTown/Skyski-Shared-Email/actions/runs/46786147635
+Linux Python: 58/58; JavaScript: 10/10.
+6 组真实 Chromium 端到端测试全部通过, 直接 HTTP 访问实际后端.
+Windows Server 2022 Python 3.12: 19 项源码及 3 项解压包测试通过.
+Windows Server 2022 Python 3.13: 19 项源码及 3 项解压包测试通过.
+Linux Docker: 实际构建、初始化、登录、非 root 运行、LibreOffice、重建容器后保留草稿.
+模拟 OAuth: 权限、state、凭据加密、令牌刷新、分页、去重与退出.
+实际浏览器: 邮件列表、预览缓存、Office 版式、规则、草稿、上传中断续传、模板、信纸、地址色块、外观设置、定时切换、用户隔离及移动端.
+未验证真实 Gmail/Outlook 收发、真实 AI 服务、Windows 10/11 桌面、人工逐项双击 CMD、生产安全审计.
+发布流程再次运行回归、生成 29 张截图并校验部署包.

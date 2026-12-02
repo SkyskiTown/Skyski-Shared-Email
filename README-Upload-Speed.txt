@@ -1,4 +1,4 @@
-协作邮件中心 v0.9.4 - 实时上传速度及预计剩余时间
+协作邮件中心 v0.9.5 - 实时上传速度及预计剩余时间
 
 部署前请先阅读 安装前提与环境依赖 (README-Requirements.md). 
 
@@ -26,13 +26,12 @@
 
 验证范围
 
-已执行 Python 回归及 JavaScript 模拟测试, 详见 TEST-REPORT.txt. 真实浏览器访问仍受当前测试环境策略限制, 真实邮箱, Windows 和 Docker 实机运行尚未验证. 
+Python, JavaScript 及真实 Chromium 上传速率测试通过. 测试限速不代表真实远端传输性能. Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt. 
 
 实际运行截图
 
-以下为实际程序浏览器截图, 使用测试邮件和临时数据库. 全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端. 不是 Windows 或 Docker 安装过程截图, 未连接真实邮箱. 
+以下为 v0.9.5 实际程序运行截图, 采用 Chromium, FastAPI 和临时 SQLite 测试数据库. 邮件, 账号与附件均为测试数据, 不是系统安装过程截图, 未连接真实邮箱. 
 
 真实服务器确认分片后的实时速度及预计剩余时间 (测试传输限速)
 
 图片: 真实服务器确认分片后的实时速度及预计剩余时间 (测试传输限速) (docs/screenshots/upload-speed.png)
-

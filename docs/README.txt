@@ -1,6 +1,6 @@
-Skyski v0.9.4 图文说明索引
+Skyski v0.9.5 图文说明索引
 
-各说明文档的图片均使用仓库/压缩包相对路径, 解压后可离线查看, 不依赖外部图片网址. 截图使用虚构数据, 非真实邮箱. 新拍截图采用实际 FastAPI, SQLite 与 Chromium 测试桥接; 速度截图采用测试限速与服务器真实确认分片. 续传浏览器截图补拍未完成, 不能据此声称本轮续传端到端测试通过. 
+29 张实际运行截图采用相对路径, 可离线阅读. 图片均为 v0.9.5 实际程序使用测试数据拍摄; 上传速度采用测试限速, 真实浏览器中断及续传测试已通过. 
 
 - README-Attachments.md (../README-Attachments.md): 编辑草稿并上传测试附件 (测试传输限速), 邮件附件栏与下载/预览入口. 
 - README-Cache-Upload.md (../README-Cache-Upload.md): 重复打开附件时命中服务器预览缓存, 浏览器上传进度及确认速度 (测试传输限速). 
@@ -9,7 +9,7 @@ Skyski v0.9.4 图文说明索引
 - README-Resume-Office.md (../README-Resume-Office.md): 本地 LibreOffice 实际渲染的 DOCX 测试附件, 邮件附件栏. 
 - README-Rules.md (../README-Rules.md): 自定义 AI 分类规则, 邮件自动处理规则, 草稿自动保存状态. 
 - README-Stationery.md (../README-Stationery.md): 邮件信纸选择及预览, 信纸设计器, 新建邮件应用信纸, 回复邮件应用信纸. 
-- README-Templates.md (../README-Templates.md): 模板选择与预览 , 新建/编辑模板 , 回复邮件套用模板 . 
+- README-Templates.md (../README-Templates.md): 模板选择与预览, 新建/编辑模板, 回复邮件套用模板. 
 - README-Upload-Speed.md (../README-Upload-Speed.md): 真实服务器确认分片后的实时速度及预计剩余时间 (测试传输限速). 
 - README-Windows.md (../README-Windows.md): 登录页面 (两种部署共用的网页界面), 登录后的收件箱, 编辑 HTML 信纸邮件. 
 - README-Workflow.md (../README-Workflow.md): 阅读邮件及 AI 辅助处理入口, 草稿自动保存, 草稿提交审核后处于待审核状态. 
@@ -18,6 +18,8 @@ Skyski v0.9.4 图文说明索引
 - README-Docker.md (../README-Docker.md): 登录页面 (两种部署共用的网页界面), 登录后的收件箱, 启用 LibreOffice 后的实际文档预览. 
 
 - README-Requirements.md (../README-Requirements.md): 安装前提, 必需及可选依赖, 网络与实测范围. 
+
+- README-Appearance.md (../README-Appearance.md): 收件人色块, 暗黑模式及外观设置. 
 
 截图总览
 
@@ -69,3 +71,23 @@ Skyski v0.9.4 图文说明索引
 
 图片: upload-speed (screenshots/upload-speed.png)
 
+
+收件人地址色块
+
+图片: 收件人地址色块 (screenshots/recipient-chips.png)
+
+暗黑模式设置
+
+图片: 暗黑模式设置 (screenshots/appearance-dark-settings.png)
+
+暗黑模式编辑邮件
+
+图片: 暗黑模式编辑邮件 (screenshots/dark-compose.png)
+
+自定义外观
+
+图片: 自定义外观 (screenshots/appearance-custom.png)
+
+移动端编辑
+
+图片: 移动端编辑 (screenshots/mobile-compose.png)

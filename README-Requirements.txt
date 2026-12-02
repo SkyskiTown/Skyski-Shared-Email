@@ -1,4 +1,4 @@
-Skyski v0.9.4 安装前提与环境依赖
+Skyski v0.9.5 安装前提与环境依赖
 
 本说明适用于 Windows 原生版和 Linux Docker 版. 两版共用同一套核心程序; 无需同时安装两版. 安装包不包含 Python, Docker 安装程序或离线依赖包. 
 
@@ -6,7 +6,7 @@ Skyski v0.9.4 安装前提与环境依赖
 
 | 项目 | Windows 原生版 | Linux Docker 版 |
 |---|---|---|
-| 操作系统 | Windows 10/11 64 位 (建议使用仍获安全更新的版本) | 能运行 Linux 容器的 Linux 64 位系统, 例如 Debian, Ubuntu 或飞牛 OS; 优先 x86-64, 其他架构尚未验证 |
+| 操作系统 | Windows Server 2022 64 位 (已验证); Windows 10/11 64 位 (未单独实测) | 能运行 Linux 容器的 Linux 64 位系统, 例如 Debian, Ubuntu 或飞牛 OS; 优先 x86-64, 其他架构尚未验证 |
 | 必需运行环境 | Python 3.12 或 3.13 64 位, 含 pip 与 venv | Docker Engine 与 Docker Compose v2 (命令为 docker compose); 容器使用 python:3.12-slim, 主机无需另装 Python |
 | 权限 | 普通用户对安装及数据目录有读写权限; 安装系统级软件时可能需要管理员权限 | 有权操作 Docker 的账号 (或 sudo); Docker 权限等同于高权限访问 |
 | 浏览器 | 当前受支持的 Edge, Chrome 或 Firefox; 推荐 Chromium 系浏览器 | 同左, 客户端无需安装 Python 或 Docker |
@@ -19,9 +19,11 @@ Skyski v0.9.4 安装前提与环境依赖
 
 从 Python 官方网站 (https://www.python.org/downloads/windows/) 安装 64 位 Python 3.12 (推荐)或 3.13, 保留 pip, venv, Python Launcher (若安装器提供)并建议加入 PATH. 命令提示符执行 (选择实际安装的版本): 
 
+
 py -3.12 --version
 py -3.12 -m pip --version
 py -3.12 -c "import struct,venv,sqlite3; print(struct.calcsize('P')*8, sqlite3.sqlite_version)"
+
 
 若使用 3.13, 将 -3.12 换为 -3.13. 若没有 py, 脚本也可使用 PATH 中符合版本的 python, 检查时相应替换命令. 输出位数应为 64. 安装包内的 Install.cmd 会自动创建 .venv 并安装 requirements.txt; 无需手动安装每个 Python 包. 须能访问配置的 Python 包索引及下载站 (默认 PyPI). 若没有兼容的预编译 wheel, 安装可能要求额外编译工具; 本项目不承诺离线或源码编译部署. 无需安装 Docker, WSL, Node.js, PostgreSQL, MySQL, IIS 或 Git 即可运行基础服务. 详见 Windows 部署教程 (README-Windows.md). 
 
@@ -29,9 +31,11 @@ py -3.12 -c "import struct,venv,sqlite3; print(struct.calcsize('P')*8, sqlite3.s
 
 按 Docker 官方安装文档 (https://docs.docker.com/engine/install/) 为发行版安装 Docker Engine, 并安装 Compose v2 插件 (https://docs.docker.com/compose/install/linux/). 飞牛 OS 可使用系统提供的 Docker 功能, 但仍需确认可执行 Compose v2 命令. 执行: 
 
+
 docker version
 docker compose version
 docker info
+
 
 需要 Docker daemon 正常运行, 能拉取 Docker Hub 的 python:3.12-slim 镜像, 能访问镜像内配置的 Debian 软件源, Python 包索引及下载站. 构建时自动安装 LibreOffice Writer, Calc, Impress, fonts-noto-cjk, fonts-liberation 和 Python 依赖. 无需在主机另装 Python, pip, LibreOffice, 数据库或 Node.js. 运行前检查 .env (先复制示例且不得覆盖旧配置), docker compose config --quiet; 确保 8080 不被占用. 详见 Docker 部署教程 (README-Docker.md). 
 
@@ -65,7 +69,7 @@ SQLite 随 Python 提供, 无需独立安装. 传递依赖由 pip 自动解析; 
 4. 浏览器打开 http://localhost:8080, 或已配置的 HTTPS PUBLIC_URL. 先验证登录及用户权限, 再用测试邮箱分别完成 OAuth, 收发和审核测试. 
 5. 如需要 Office 或 AI, 显式配置并单独验证. 保留安装和运行日志. 
 
-验证边界: 已进行 Linux Python 后端及模拟邮箱, Chromium 测试桥接, LibreOffice DOCX 版式预览; 尚未在真实 Windows 10/11 或 Docker daemon 实机完成安装, 真实 Gmail/Outlook 未联调. 硬件值为建议, 不保证生产可用; 详见 TEST-REPORT.txt. 
+验证边界: Windows Server 2022 (Python 3.12, 3.13) 原生启动器, Linux Docker 实际构建与部署, Linux 后端及真实 Chromium 回归均通过. 真实 Gmail, Outlook 及 AI 服务仍未联调; Windows 10/11 桌面环境未单独实测. 详见 TEST-REPORT.txt.  硬件值为建议, 不是实测最低要求. 
 
 实际运行截图
 

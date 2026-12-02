@@ -1,4 +1,4 @@
-# 协作邮件中心 v0.9.4 - Windows 部署版
+# 协作邮件中心 v0.9.5 - Windows 部署版
 
 本版与原 Docker 版使用相同的邮件处理程序，增加 Windows 原生安装、启动、停止和状态检查脚本。不需要 Docker、WSL 或管理员权限，也不会安装 Windows 系统服务。
 
@@ -6,7 +6,7 @@
 
 ## 系统要求
 
-- Windows 10 / 11（64 位）。推荐 Python 3.12（64 位），也可使用 Python 3.13。旧版 Windows（包括 Windows 7）不属于本版支持目标。
+- Windows Server 2022（64 位，已验证）；Windows 10 / 11（64 位，未单独实测）。推荐 Python 3.12（64 位），也可使用 Python 3.13。旧版 Windows（包括 Windows 7）不属于本版支持目标。
 - 可用浏览器、足够的本地磁盘空间，以及安装依赖所需的网络连接。邮箱授权及收发还需要服务器能够访问 Google 和 Microsoft 的接口。
 - Python 官方下载：https://www.python.org/downloads/windows/ 。安装时建议勾选 Add Python to PATH，并保留 Python Launcher（如安装程序提供该选项）。
 
@@ -63,15 +63,15 @@
 
 ## 版本和测试范围
 
-本版是 Windows 原生部署预览版，保留此前版本的 Gmail 优先、Outlook 双向收发、统一去重、多用户及操作记录功能。原版的所有功能限制仍然适用，包括本地归档不修改原邮箱，不提供邮件删除等；发件附件已支持，详见 [附件使用教程](README-Attachments.md)。
+本版是 Windows 原生部署版，保留此前版本的 Gmail 优先、Outlook 双向收发、统一去重、多用户及操作记录功能。原版的所有功能限制仍然适用，包括本地归档不修改原邮箱，不提供邮件删除等；发件附件已支持，详见 [附件使用教程](README-Attachments.md)。
 
-测试说明见 TEST-Windows.txt。尚未在真实 Windows 10/11 环境执行批处理、安装依赖或完成邮箱 OAuth 授权、收发测试；建议先使用测试邮箱。
+Windows Server 2022 的 Python 3.12、3.13 源码及解压部署包启动器测试均通过。尚未逐项人工双击 CMD，真实邮箱授权收发未联调。详见 TEST-Windows.txt。
 
 实时上传速度及预计剩余时间无需额外配置，详见 [实时上传速度使用说明](README-Upload-Speed.md)。
 
 ## 实际运行截图
 
-以下为实际程序浏览器截图，使用测试邮件和临时数据库。全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **登录页面（两种部署共用的网页界面）**
 
@@ -84,4 +84,3 @@
 **编辑 HTML 信纸邮件**
 
 ![编辑 HTML 信纸邮件](docs/screenshots/stationery-03-compose-stationery.png)
-

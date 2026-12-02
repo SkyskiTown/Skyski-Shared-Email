@@ -1,4 +1,4 @@
-# Skyski 协作邮件中心 v0.9.4 - Linux (Docker) 部署版
+# Skyski 协作邮件中心 v0.9.5 - Linux (Docker) 部署版
 
 ## 部署前准备
 
@@ -40,11 +40,11 @@ Dockerfile 包含 LibreOffice Writer、Calc、Impress 和字体。需要版式�
 
 ## 数据保存与验证范围
 
-使用原 `inbox-data` 命名数据卷，容器内路径 `/data`。应将数据库及加密密钥一起备份，并单独保留 `.env`。本次实际 Linux Python 后端、浏览器测试桥接及 LibreOffice 预览已验证；当前环境未安装 Docker，未执行真实镜像构建及容器部署测试。截图为共享网页界面，不是 Docker 安装过程截图。
+保留原 inbox-data 命名数据卷及 .env，容器内数据路径 /data。应一起备份数据库及加密密钥。Docker 实际构建、管理员初始化、启动、登录、非 root 运行、LibreOffice 可执行文件及重建后草稿数据保留均通过验证。截图不是 Docker 安装过程。
 
 ## 实际运行截图
 
-以下为实际程序浏览器截图，使用测试邮件和临时数据库。全部截图已按取消图标圆形裁切后的实际代码重新拍摄, 使用真实 FastAPI 后端。不是 Windows 或 Docker 安装过程截图，未连接真实邮箱。
+以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
 
 **登录页面（两种部署共用的网页界面）**
 
@@ -57,4 +57,3 @@ Dockerfile 包含 LibreOffice Writer、Calc、Impress 和字体。需要版式�
 **启用 LibreOffice 后的实际文档预览**
 
 ![启用 LibreOffice 后的实际文档预览](docs/screenshots/office-preview.png)
-

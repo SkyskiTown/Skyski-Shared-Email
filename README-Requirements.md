@@ -1,4 +1,4 @@
-# Skyski v0.9.4 安装前提与环境依赖
+# Skyski v0.9.5 安装前提与环境依赖
 
 本说明适用于 Windows 原生版和 Linux Docker 版。两版共用同一套核心程序；无需同时安装两版。安装包不包含 Python、Docker 安装程序或离线依赖包。
 
@@ -6,7 +6,7 @@
 
 | 项目 | Windows 原生版 | Linux Docker 版 |
 |---|---|---|
-| 操作系统 | Windows 10/11 64 位（建议使用仍获安全更新的版本） | 能运行 Linux 容器的 Linux 64 位系统，例如 Debian、Ubuntu 或飞牛 OS；优先 x86-64，其他架构尚未验证 |
+| 操作系统 | Windows Server 2022 64 位（已验证）；Windows 10/11 64 位（未单独实测） | 能运行 Linux 容器的 Linux 64 位系统，例如 Debian、Ubuntu 或飞牛 OS；优先 x86-64，其他架构尚未验证 |
 | 必需运行环境 | Python 3.12 或 3.13 64 位，含 pip 与 venv | Docker Engine 与 Docker Compose v2（命令为 `docker compose`）；容器使用 `python:3.12-slim`，主机无需另装 Python |
 | 权限 | 普通用户对安装及数据目录有读写权限；安装系统级软件时可能需要管理员权限 | 有权操作 Docker 的账号（或 sudo）；Docker 权限等同于高权限访问 |
 | 浏览器 | 当前受支持的 Edge、Chrome 或 Firefox；推荐 Chromium 系浏览器 | 同左，客户端无需安装 Python 或 Docker |
@@ -69,7 +69,7 @@ SQLite 随 Python 提供，无需独立安装。传递依赖由 pip 自动解析
 4. 浏览器打开 http://localhost:8080，或已配置的 HTTPS PUBLIC_URL。先验证登录及用户权限，再用测试邮箱分别完成 OAuth、收发和审核测试。
 5. 如需要 Office 或 AI，显式配置并单独验证。保留安装和运行日志。
 
-验证边界：已进行 Linux Python 后端及模拟邮箱、Chromium 测试桥接、LibreOffice DOCX 版式预览；尚未在真实 Windows 10/11 或 Docker daemon 实机完成安装，真实 Gmail/Outlook 未联调。硬件值为建议，不保证生产可用；详见 TEST-REPORT.txt。
+验证边界：Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际构建与部署、Linux 后端及真实 Chromium 回归均通过。真实 Gmail、Outlook 及 AI 服务仍未联调；Windows 10/11 桌面环境未单独实测。详见 TEST-REPORT.txt。 硬件值为建议，不是实测最低要求。
 
 ## 实际运行截图
 

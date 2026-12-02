@@ -1,4 +1,4 @@
-# 收件人地址标签与外观设置（开发版）
+# 收件人地址标签与外观设置（v0.9.5）
 
 ## 收件人
 
@@ -12,4 +12,28 @@
 
 ## 验证范围
 
-本次是 develop 开发提交，主分支、历史版本标签及此前发布的部署包未变更。现有文档截图为上一次发布版本；本次另提供浏览器测试脚本，真实运行截图及回归测试结果以 CI 实际结果为准。未测试真实邮箱收发和 Windows/Docker 实机部署。
+Windows Server 2022 (Python 3.12、3.13) 原生启动器、Linux Docker 实际构建与部署、Linux 后端及真实 Chromium 回归均通过。真实 Gmail、Outlook 及 AI 服务仍未联调；Windows 10/11 桌面环境未单独实测。详见 TEST-REPORT.txt。
+
+## 实际运行截图
+
+以下为 v0.9.5 实际程序运行截图，采用 Chromium、FastAPI 和临时 SQLite 测试数据库。邮件、账号与附件均为测试数据，不是系统安装过程截图，未连接真实邮箱。
+
+**收件人地址色块**
+
+![收件人地址色块](docs/screenshots/recipient-chips.png)
+
+**暗黑模式设置**
+
+![暗黑模式设置](docs/screenshots/appearance-dark-settings.png)
+
+**暗黑模式编辑邮件**
+
+![暗黑模式编辑邮件](docs/screenshots/dark-compose.png)
+
+**自定义外观**
+
+![自定义外观](docs/screenshots/appearance-custom.png)
+
+**移动端编辑**
+
+![移动端编辑](docs/screenshots/mobile-compose.png)
