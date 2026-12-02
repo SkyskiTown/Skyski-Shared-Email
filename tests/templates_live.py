@@ -48,8 +48,8 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5-button1">','<style>'+ (static/'style.css').read_text()+'</style>')
-            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5-button1" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.6">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.6" defer></script><script src="/static/app.js?v=0.9.6" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
             html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'preferences.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
             page.set_content(html);expect(page.locator('#username')).to_be_visible()
@@ -61,6 +61,31 @@ with tempfile.TemporaryDirectory() as data:
         page.get_by_role('button',name='插入到邮件',exact=True).click();expect(page.get_by_label('正文',exact=True)).to_have_value('您好，\n\n相关项目资料已整理完毕，请查收附件。\n如需补充信息，请随时与我们联系。\n\n谢谢！');expect(page.get_by_label('主题',exact=True)).to_have_value('项目资料提交');page.wait_for_timeout(1200);expect(page.locator('#detail [role=status]')).to_contain_text('已保存');page.screenshot(path=str(OUT/'03-template-applied.png'))
         page.get_by_role('button',name='邮件模板 ▾').click();page.get_by_role('button',name='将当前邮件另存为模板').click();assert '相关项目资料' in page.get_by_label('模板正文',exact=True).input_value();page.get_by_label('模板名称',exact=True).fill('资料提交（个人版）');page.screenshot(path=str(OUT/'04-template-edit.png'));page.get_by_role('button',name='保存模板',exact=True).click();expect(page.locator('.template-content h3')).to_have_text('资料提交（个人版）');page.get_by_role('button',name='关闭',exact=True).click();
         page.get_by_role('button',name='‹ 返回列表',exact=True).click();page.get_by_role('button',name='项目资料及进度更新',exact=True).click();page.get_by_role('button',name='回复',exact=True).click();page.get_by_role('button',name='邮件模板 ▾').click();page.locator('.template-item').filter(has_text='收件确认').click();page.screenshot(path=str(OUT/'05-reply-template.png'));page.get_by_role('button',name='插入到邮件',exact=True).click();expect(page.get_by_label('主题',exact=True)).to_have_value('Re: 项目资料及进度更新');expect(page.get_by_label('正文',exact=True)).to_have_value('您好，\n\n感谢您的来信。我们已收到您提交的资料，将尽快核实并反馈处理结果。\n\n谢谢！');page.wait_for_timeout(1200);expect(page.locator('#detail [role=status]')).to_contain_text('已保存');page.screenshot(path=str(OUT/'06-reply-applied.png'));assert not errors,errors
+        # Actual template editor and insertion use the same auto-sizing behavior.
+        page.locator('#compose').click()
+        target=page.get_by_label('正文',exact=True)
+        min_h=target.evaluate('(e)=>e.clientHeight')
+        text='\n'.join('模板第'+str(i)+'行：保留真实换行。' for i in range(1,34))
+        page.get_by_role('button',name='邮件模板 ▾').click()
+        page.get_by_role('button',name='＋ 新建模板',exact=True).click()
+        field=page.get_by_label('模板正文',exact=True)
+        template_min=field.evaluate('(e)=>e.clientHeight')
+        field.fill(text)
+        assert field.evaluate('(e)=>e.clientHeight')>template_min+300
+        assert field.evaluate('(e)=>e.scrollHeight<=e.clientHeight+2')
+        field.fill('短模板');assert abs(field.evaluate('(e)=>e.clientHeight')-template_min)<3
+        page.get_by_label('模板名称',exact=True).fill('长正文自动扩展测试')
+        field.fill(text)
+        page.get_by_role('button',name='保存模板',exact=True).click()
+        expect(page.locator('.template-content h3')).to_have_text('长正文自动扩展测试')
+        page.get_by_role('button',name='插入到邮件',exact=True).click()
+        expect(target).to_have_value(text)
+        assert target.evaluate('(e)=>e.clientHeight')>min_h+300
+        assert target.evaluate('(e)=>e.scrollHeight<=e.clientHeight+2')
+        expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+        target.fill('短正文');assert abs(target.evaluate('(e)=>e.clientHeight')-min_h)<3
+        assert not errors,errors
+        print('PASS: template editing and inserted multiline body expand and shrink',flush=True)
         print('PASS: real login, template create/list preview/insert/save, reply subject preserved, automatic draft persistence; no mail sent',flush=True)
         browser.close();print('PASS:',mode,'; real backend and mail templates; no live email.',flush=True)
     server.should_exit=True;th.join(timeout=5)

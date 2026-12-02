@@ -23,6 +23,31 @@ function field(root,label,value='',tag='input'){let l=E('label',label),el=E(tag)
 // Header fields wrap visually, while their stored values remain single-line.
 function singleLineHeader(value){return String(value??'').replace(/\r\n|[\r\n]/g,' ')}
 function fitHeaderField(el){if(!el.style||!el.isConnected)return;el.style.height='auto';el.style.height=(el.scrollHeight+el.offsetHeight-el.clientHeight)+'px'}
+// Native field-sizing follows value, wrapping and font changes without touching text.
+ // Older browsers use a measured fallback scoped to the current editor/dialog.
+function mountBodySizing(el){
+ el.className='mail-body-field';
+ if(!el.style||!el.isConnected)return {fit(){},close(){}};
+ if(typeof CSS!=='undefined'&&CSS.supports('field-sizing','content'))return {fit(){},close(){}};
+ el.style.fieldSizing='fixed';
+ let observer=null,closed=false,lastWidth=0,lastFont='',lastValue=null;
+ function fit(){
+   if(closed||!el.isConnected||!el.clientWidth)return;
+   const width=el.clientWidth,font=getComputedStyle(el).font;
+   if(width===lastWidth&&font===lastFont&&el.value===lastValue)return;
+   lastWidth=width;lastFont=font;lastValue=el.value;
+   fitHeaderField(el);
+ }
+ el.addEventListener('input',fit);
+ if(typeof ResizeObserver!=='undefined'){
+   observer=new ResizeObserver(fit);
+   observer.observe(el.parentElement);
+ }
+ window.addEventListener('resize',fit);
+ document.fonts?.ready.then(()=>{lastFont='';fit()});
+ fit();
+ return {fit,close(){closed=true;observer?.disconnect();el.removeEventListener('input',fit);window.removeEventListener('resize',fit)}};
+}
 function headerField(root,label,value,limit){let el=field(root,label,singleLineHeader(value),'textarea');el.className='mail-header-field';el.rows=1;el.wrap='soft';el.maxLength=limit;el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault()});return el}
 function normalizeHeaderField(el){const value=singleLineHeader(el.value);if(value!==el.value){const pos=el.selectionStart;el.value=value;if(typeof pos==='number')el.setSelectionRange(pos,pos)}fitHeaderField(el)}
 
@@ -158,7 +183,8 @@ async function openTemplates(ctx){
   if(activeEditor!==ed||ed.submitting||ed.leaving)return;
   if(document.querySelector('.template-dialog'))return;
   const dlg=E('dialog','','template-dialog'),head=E('div','','template-head'),main=E('div','','template-grid'),left=E('div','','template-list'),right=E('div','','template-content');
-  const close=button('关闭',()=>dlg.close());head.append(E('h2','邮件模板'),close);main.append(left,right);dlg.append(head,main);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
+  let templateSizing=null;const clearTemplateSizing=()=>{templateSizing?.close();templateSizing=null};
+  const close=button('关闭',()=>dlg.close());head.append(E('h2','邮件模板'),close);main.append(left,right);dlg.append(head,main);document.body.append(dlg);dlg.addEventListener('close',()=>{clearTemplateSizing();dlg.remove()},{once:true});dlg.showModal();
   let rows=[],chosen=null,scope='all',query='',all=false,writing=false;
   const kind=x.reply?'reply':'new',kindName=k=>({both:'新建与回复',new:'新建邮件',reply:'回复邮件'})[k],scopeName=t=>t.scope==='shared'?'共享':'个人';
   const toolbar=E('div','','template-list-toolbar'),search=E('input');search.placeholder='搜索模板';search.setAttribute('aria-label','搜索模板');const select=E('select');select.setAttribute('aria-label','模板范围');for(let [v,n] of [['all','全部模板'],['shared','共享模板'],['personal','个人模板']]){let o=E('option',n);o.value=v;select.append(o)}
@@ -166,16 +192,17 @@ async function openTemplates(ctx){
   search.oninput=()=>{query=search.value.trim().toLowerCase();draw()};select.onchange=()=>{scope=select.value;draw()};toggle.onchange=()=>{all=toggle.checked;draw()};
   function filtered(){return rows.filter(t=>(all||t.kind==='both'||t.kind===kind)&&(scope==='all'||t.scope===scope)&&[t.name,t.subject,t.body].some(v=>v.toLowerCase().includes(query)))}
   function draw(){list.replaceChildren();let found=filtered();for(let t of found){let b=button('',()=>show(t),'template-item'+(chosen===t.id?' active':''));b.append(E('strong',t.name),E('span',scopeName(t)+' · '+kindName(t.kind),'muted'));list.append(b)}if(!found.length)list.append(E('p','暂无符合条件的模板。','muted'));}
-  async function load(id=null){rows=await api('/templates');if(!dlg.open)return;let t=rows.find(t=>t.id===id)||filtered()[0];if(t)show(t);else{chosen=null;draw();right.replaceChildren(E('h3','选择或创建模板'),E('p','模板可以反复用于邮件，不会自动发送。','muted'))}}
-  function show(t){chosen=t.id;draw();right.replaceChildren(E('h3',t.name),E('p',scopeName(t)+'模板 · '+kindName(t.kind)+' · V'+t.revision,'muted'),E('h4','邮件主题'),E('p',t.subject||'（不设置主题）'),E('h4','邮件正文'),stationeryPreview(t.body,t.stationery));
+  async function load(id=null){rows=await api('/templates');if(!dlg.open)return;let t=rows.find(t=>t.id===id)||filtered()[0];if(t)show(t);else{clearTemplateSizing();chosen=null;draw();right.replaceChildren(E('h3','选择或创建模板'),E('p','模板可以反复用于邮件，不会自动发送。','muted'))}}
+  function show(t){clearTemplateSizing();chosen=t.id;draw();right.replaceChildren(E('h3',t.name),E('p',scopeName(t)+'模板 · '+kindName(t.kind)+' · V'+t.revision,'muted'),E('h4','邮件主题'),E('p',t.subject||'（不设置主题）'),E('h4','邮件正文'),stationeryPreview(t.body,t.stationery));
     let actions=E('div','','template-actions'),apply=button('插入到邮件',async()=>{if(writing||activeEditor!==ed||ed.submitting||ed.leaving)return;writing=true;try{const r=await api('/templates/'+t.id+'/select','POST',{revision:t.revision});if(activeEditor!==ed||!dlg.open||ed.submitting||ed.leaving)return;if(r.kind!=='both'&&r.kind!==kind)throw Error('该模板不适用于当前邮件');const old=body.value,at=body.selectionStart??old.length;const sep=at>0&&!old.slice(0,at).endsWith('\n')?'\n\n':'';const tail=at<old.length&&!old.slice(at).startsWith('\n')?'\n\n':'';let next=old.slice(0,at)+sep+r.body+tail+old.slice(at);if(next.length>200000)throw Error('插入后正文超过 200000 字符');if(r.stationery&&getStationery()&&getStationery()!==r.stationery&&!confirm("将当前信纸替换为此模板的信纸？正文不会被覆盖。"))return;body.value=next;if(r.stationery)setStationery(r.stationery);if(!x.message_id&&!sub.value.trim()&&r.subject)sub.value=r.subject;schedule();dlg.close();body.focus();body.setSelectionRange(at+sep.length+r.body.length,at+sep.length+r.body.length);notice('模板已插入，请核对内容后提交审核')}finally{writing=false}},'primary');apply.disabled=t.kind!=='both'&&t.kind!==kind;actions.append(apply);if(t.editable){actions.append(button('编辑模板',()=>form(t)),button('停用模板',async()=>{if(!confirm('停用这个模板？已使用的邮件内容不受影响。'))return;await api('/templates/'+t.id+'/disable','POST',{revision:t.revision});await load()}))}right.append(E('p',x.message_id?'回复或转发时保留原主题；模板插入正文，不覆盖原内容。':'仅在新邮件主题为空时填入模板主题；不会修改收件人、邮箱或附件。','muted'),actions)}
-  function form(t,fromMail=false){chosen=t?.id??null;draw();right.replaceChildren(E('h3',t?'编辑模板':'新建模板'),E('p','模板内容独立保存，不会修改当前邮件。','muted'));let name=field(right,'模板名称',t?.name||''),kindEl=selectField(right,'适用范围',[['both','新建与回复'],['new','新建邮件'],['reply','回复邮件']],t?.kind||kind),scopeEl=selectField(right,'共享范围',me.role==='admin'?[['personal','仅自己'],['shared','所有用户']]:[['personal','仅自己']],t?.scope||'personal'),subject=headerField(right,'邮件主题（可留空）',t?.subject??(fromMail&&!x.message_id?sub.value:''),998),content=field(right,'模板正文',t?.body??(fromMail?body.value:''),'textarea');scopeEl.disabled=!!t;name.maxLength=80;subject.maxLength=998;subject.addEventListener('input',()=>normalizeHeaderField(subject));fitHeaderField(subject);content.maxLength=12000;content.rows=5;const design=stationeryDesigner(right,content,t?.stationery??(fromMail?getStationery():""));right.append(E('p','保存前请移除不应重复使用的个人信息、验证码及客户资料。','muted'));let actions=E('div','','template-actions'),save=button('保存模板',async()=>{if(writing)return;writing=true;save.disabled=true;try{let data={name:name.value.trim(),scope:scopeEl.value,kind:kindEl.value,subject:subject.value,body:content.value,stationery:design.value()};if(!data.name||!data.body.trim())throw Error('请填写模板名称和正文');if(t)data.revision=t.revision;let r=await api(t?'/templates/'+t.id:'/templates',t?'PUT':'POST',data);await load(r.id);notice('模板已保存')}finally{writing=false;save.disabled=false}},'primary');actions.append(save,button('取消',()=>load(t?.id)));right.append(actions)}
+  function form(t,fromMail=false){clearTemplateSizing();chosen=t?.id??null;draw();right.replaceChildren(E('h3',t?'编辑模板':'新建模板'),E('p','模板内容独立保存，不会修改当前邮件。','muted'));let name=field(right,'模板名称',t?.name||''),kindEl=selectField(right,'适用范围',[['both','新建与回复'],['new','新建邮件'],['reply','回复邮件']],t?.kind||kind),scopeEl=selectField(right,'共享范围',me.role==='admin'?[['personal','仅自己'],['shared','所有用户']]:[['personal','仅自己']],t?.scope||'personal'),subject=headerField(right,'邮件主题（可留空）',t?.subject??(fromMail&&!x.message_id?sub.value:''),998),content=field(right,'模板正文',t?.body??(fromMail?body.value:''),'textarea');scopeEl.disabled=!!t;name.maxLength=80;subject.maxLength=998;subject.addEventListener('input',()=>normalizeHeaderField(subject));fitHeaderField(subject);content.maxLength=12000;content.rows=5;templateSizing=mountBodySizing(content);const design=stationeryDesigner(right,content,t?.stationery??(fromMail?getStationery():""));right.append(E('p','保存前请移除不应重复使用的个人信息、验证码及客户资料。','muted'));let actions=E('div','','template-actions'),save=button('保存模板',async()=>{if(writing)return;writing=true;save.disabled=true;try{let data={name:name.value.trim(),scope:scopeEl.value,kind:kindEl.value,subject:subject.value,body:content.value,stationery:design.value()};if(!data.name||!data.body.trim())throw Error('请填写模板名称和正文');if(t)data.revision=t.revision;let r=await api(t?'/templates/'+t.id:'/templates',t?'PUT':'POST',data);await load(r.id);notice('模板已保存')}finally{writing=false;save.disabled=false}},'primary');actions.append(save,button('取消',()=>load(t?.id)));right.append(actions)}
   try{await load()}catch(e){right.replaceChildren(E('p',e.message));throw e}
 }
 function renderDraftEditor(x){
   let d=$('detail');if(layout){readLayout('editor:'+(x.id||'new:'+viewEpoch));d.replaceChildren(backButton(),E('h2',x.id?'编辑草稿 #'+x.id:x.reply&&x.message_id?'回复邮件':x.message_id?'转发邮件':'新建邮件'))}else d.replaceChildren(E('h2',x.id?'编辑草稿 #'+x.id:x.reply&&x.message_id?'回复邮件':x.message_id?'转发邮件':'新建邮件'));
   let p=field(d,'发件邮箱','','select');for(let k of ['gmail','outlook']){let o=E('option',pn(k)+(k==='gmail'?'（默认）':'')+(accounts[k]?.address?' · '+accounts[k].address:' · 未授权'));o.value=k;p.append(o)}p.value=x.provider;
   let to=headerField(d,'收件人',x.recipient,1000),sub=headerField(d,'主题',x.subject,998),body=field(d,'正文',x.body,'textarea');
+  const bodySizing=mountBodySizing(body);
   const recipients=window.SkyskiUI?.mountRecipients(to);const resizeHeaders=()=>{if(!recipients)fitHeaderField(to);fitHeaderField(sub)};resizeHeaders();let headerObserver=null,lastHeaderWidth=null;if(typeof ResizeObserver!=='undefined'){headerObserver=new ResizeObserver(()=>{const width=sub.clientWidth;if(width!==lastHeaderWidth){lastHeaderWidth=width;resizeHeaders()}});headerObserver.observe(sub)};
   const status=E('p','尚未修改 · 输入后自动保存','muted');status.setAttribute('role','status');d.append(status);
   let attachments=x.attachments||[];let attachmentArea=layout?layout.fileRoot():E('section'),fileInput=field(d,'添加附件（可选择多个文件）');fileInput.type='file';fileInput.multiple=true;const pendingArea=E('section'),uploadProgress=E('section');if(!layout)d.append(attachmentArea);d.append(pendingArea,uploadProgress);if(layout)d.append(button('查看 / 管理附件',()=>layout.attachments(true)));
@@ -183,7 +210,7 @@ function renderDraftEditor(x){
   const fields=[p,to,sub,body];const payload=()=>({message_id:x.message_id,provider:p.value,recipient:singleLineHeader(to.value),subject:singleLineHeader(sub.value),body:body.value,reply:!!x.reply,stationery:letter});
   let saved=JSON.stringify(payload()),timer=null,pending=null,inflight=null,closed=false;
   const dirty=()=>!!pending||JSON.stringify(payload())!==saved;
-  function schedule(){if(!recipients)normalizeHeaderField(to);normalizeHeaderField(sub);clearTimeout(timer);status.textContent='有未保存的修改…';timer=setTimeout(()=>flush().catch(()=>{}),800)}
+  function schedule(){bodySizing.fit();if(!recipients)normalizeHeaderField(to);normalizeHeaderField(sub);clearTimeout(timer);status.textContent='有未保存的修改…';timer=setTimeout(()=>flush().catch(()=>{}),800)}
   async function persist(){
     while(dirty()){
       if(closed)return;
@@ -198,7 +225,7 @@ function renderDraftEditor(x){
     }
   }
   async function flush(force=false){clearTimeout(timer);while(inflight)await inflight;if(closed)return;if(force&&!x.id&&!dirty())pending={id:null,revision:null,data:payload(),key:newKey()};if(!dirty()){status.textContent=x.id?'已保存 · 版本 '+x.revision:'尚未修改';return}inflight=persist();try{await inflight}finally{inflight=null}}
-  const ed={dirty,flush,submitting:false,leaving:false,close(){closed=true;recipients?.close();headerObserver?.disconnect();clearTimeout(timer);if(activeEditor===ed)activeEditor=null}};activeEditor=ed;setStationery(letter);
+  const ed={dirty,flush,submitting:false,leaving:false,close(){closed=true;bodySizing.close();recipients?.close();headerObserver?.disconnect();clearTimeout(timer);if(activeEditor===ed)activeEditor=null}};activeEditor=ed;setStationery(letter);
   function providerChange(){if(attachments.reduce((n,f)=>n+f.size,0)>attachmentLimit(p.value)){p.value=JSON.parse(saved).provider;notice('附件超过所选邮箱限制，请先移除部分附件');return}schedule()}
   for(let f of fields){f.addEventListener('input',f===p?providerChange:f===body?()=>{setStationery(letter);schedule()}:schedule);f.addEventListener('change',f===p?providerChange:schedule)}
   function redraw(){attachmentList(attachmentArea,attachments,f=>'/api/drafts/'+x.id+'/versions/'+x.revision+'/attachments/'+f.id,async f=>{if(!confirm('移除附件 '+f.name+'？历史版本仍保留。'))return;await mutate(async()=>{let r=await api('/drafts/'+x.id+'/attachments/'+f.id+'/remove','POST',{revision:x.revision});updateAttachments(r)})})}

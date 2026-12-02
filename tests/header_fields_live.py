@@ -48,16 +48,49 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5-button1">','<style>'+ (static/'style.css').read_text()+'</style>')
-            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5-button1" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.6">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.6" defer></script><script src="/static/app.js?v=0.9.6" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
             html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'preferences.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
             page.set_content(html);expect(page.locator('#username')).to_be_visible()
         page.locator('#username').fill('管理员');page.locator('#password').fill('demo-password-12345');page.get_by_role('button',name='登录',exact=True).click();expect(page.locator('#list .mailrow')).to_have_count(5)
+        assert mode=='HTTP real server'
         page.locator('#compose').click()
         to=page.get_by_label('收件人',exact=True);subject=page.get_by_label('主题',exact=True);body=page.get_by_label('正文',exact=True)
         def height(el):return el.evaluate('(e)=>e.getBoundingClientRect().height')
         box=page.locator('.recipient-box');normal=(height(box),height(subject))
+        # Long multiline text must expand without an inner scrollbar and keep true line breaks.
+        def fits(el):
+            assert el.evaluate("(e)=>e.scrollHeight<=e.clientHeight+2 && getComputedStyle(e).overflowY==='hidden'")
+        initial_body=height(body)
+        long_body='\n'.join('第'+str(i)+'行：项目资料及进度更新。' for i in range(1,36))+'\n\n结尾'
+        body.fill(long_body);assert height(body)>initial_body+400;fits(body)
+        expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+        assert page.evaluate('async()=>{let rows=await api("/drafts");return (await api("/drafts/"+rows[0].id)).body}')==long_body
+        body.press('Control+End');body.scroll_into_view_if_needed()
+        page.screenshot(path=str(OUT/'body-expanded.png'))
+        body.fill('短正文');assert abs(height(body)-initial_body)<3;fits(body)
+        page.screenshot(path=str(OUT/'body-collapsed.png'))
+        # A continuous line wraps more at a narrower viewport, then shrinks when widened.
+        wrapping='连续文字测试用于检查窗口宽度变化。'*30
+        body.fill(wrapping);wide=height(body)
+        page.set_viewport_size({'width':850,'height':900})
+        page.wait_for_timeout(200)
+        assert height(body)>wide+20,(wide,height(body));fits(body)
+        page.set_viewport_size({'width':1440,'height':900});page.wait_for_timeout(200)
+        assert abs(height(body)-wide)<3,(wide,height(body))
+        body.fill('');assert abs(height(body)-initial_body)<3
+        # Reopening a saved draft must restore its measured height and exact line breaks.
+        subject.fill('正文自动扩展回归')
+        body.fill(long_body)
+        expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+        page.get_by_role('button',name='草稿箱',exact=True).click()
+        page.get_by_role('button',name='正文自动扩展回归',exact=False).click()
+        page.get_by_role('button',name='编辑',exact=True).click()
+        expect(body).to_have_value(long_body);assert height(body)>initial_body+400;fits(body)
+        body.fill('');assert abs(height(body)-initial_body)<3
+        page.get_by_role('button',name='收件箱',exact=True).click()
+        page.locator('#compose').click()
         recipients=', '.join(f'project-team-member-{i}@example.org' for i in range(1,13))
         long_subject='关于项目资料提交、工作进度、后续维护与协作安排的相关通知（请各部门核对并回复）'*7
         to.fill(recipients);subject.fill(long_subject);body.fill('您好，请查收本次项目资料。')
@@ -76,7 +109,17 @@ with tempfile.TemporaryDirectory() as data:
         page.screenshot(path=str(OUT/'collapsed.png'))
         page.get_by_role('button',name='‹ 返回列表',exact=True).click();page.get_by_role('button',name='项目资料及进度更新',exact=True).click();page.get_by_role('button',name='回复',exact=True).click()
         reply=page.get_by_label('主题',exact=True);expect(reply).to_have_value('Re: 项目资料及进度更新');h=height(reply);reply.fill(long_subject);assert height(reply)>h+15;reply.fill('Re: 项目资料及进度更新');assert abs(height(reply)-h)<2
+        body.fill(long_body);assert height(body)>initial_body+400;fits(body)
+        body.fill('回复\n保留换行');expect(body).to_have_value('回复\n保留换行');assert abs(height(body)-initial_body)<3
+        page.get_by_role('button',name='‹ 返回列表',exact=True).click()
+        page.get_by_role('button',name='项目资料及进度更新',exact=True).click()
+        page.get_by_role('button',name='转发',exact=True).click()
+        assert '转发邮件' in body.input_value()
+        body.fill(long_body);assert height(body)>initial_body+400;fits(body)
+        body.fill('转发正文');assert abs(height(body)-initial_body)<3
+        expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
         assert not errors,errors
+        print('PASS: body grows/shrinks, no inner scrollbar, exact multiline storage, saved draft, narrow/wide layout, reply and forward',flush=True)
         print('PASS: actual browser wrapping, shrinking, single-line draft storage, Enter handling and reply fields; '+mode,flush=True)
         browser.close()
     server.should_exit=True;th.join(timeout=5)

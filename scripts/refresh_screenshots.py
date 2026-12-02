@@ -12,8 +12,8 @@ with tempfile.TemporaryDirectory() as temp:
         print(r.stdout,flush=True);log.append(test+'\n'+r.stdout)
         for f in p.glob('*.png'):
             if f.name!='demo-background.png':shutil.copyfile(f,out/(prefix+f.name))
-    expected={'ai-policy','attachments','autosave','cached-preview','header-collapsed','header-expanded','inbox','login','office-preview','pending-review','reading','rules','stationery-01-stationery-template','stationery-02-stationery-designer','stationery-03-compose-stationery','stationery-04-reply-stationery','template-01-compose','template-02-select-template','template-03-template-applied','template-04-template-edit','template-05-reply-template','template-06-reply-applied','text-preview','upload-speed','recipient-chips','appearance-dark-settings','dark-compose','appearance-custom','mobile-compose'}
+    expected={'ai-policy','attachments','autosave','cached-preview','header-collapsed','header-expanded','inbox','login','office-preview','pending-review','reading','rules','stationery-01-stationery-template','stationery-02-stationery-designer','stationery-03-compose-stationery','stationery-04-reply-stationery','template-01-compose','template-02-select-template','template-03-template-applied','template-04-template-edit','template-05-reply-template','template-06-reply-applied','text-preview','upload-speed','recipient-chips','appearance-dark-settings','dark-compose','appearance-custom','mobile-compose','header-body-expanded','header-body-collapsed'}
     generated={f.stem for f in out.glob('*.png')}
     assert generated==expected,(generated-expected,expected-generated)
     for name in ('inbox','reading','attachments'):shutil.copyfile(out/(name+'.png'),root/'docs'/('Skyski-'+name+'.png'))
-    (root/'docs/theme-render-log.txt').write_text('All 29 current v0.9.5 screenshots; actual Chromium + FastAPI + SQLite, synthetic fixtures; no real mail.\n'+'\n'.join(log),encoding='utf-8')
+    (root/'docs/theme-render-log.txt').write_text('All 31 current v0.9.6 screenshots; actual Chromium + FastAPI + SQLite, synthetic fixtures; no real mail.\n'+'\n'.join(log),encoding='utf-8')

@@ -8,8 +8,8 @@ OUT = Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'ui-preview'
 OUT.mkdir(parents=True,exist_ok=True)
 html=(STATIC/'index.html').read_text()
 logo='data:image/png;base64,'+base64.b64encode((STATIC/'skyski.png').read_bytes()).decode()
-html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5-button1">','<style>'+ (STATIC/'style.css').read_text()+'</style>')
-html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5-button1" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
+html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.6">','<style>'+ (STATIC/'style.css').read_text()+'</style>')
+html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.6" defer></script><script src="/static/app.js?v=0.9.6" defer></script>','')
 mock=r'''
 const demoSubjects=['项目资料及进度更新','账户信息变更申请','服务反馈与建议','发票与报销咨询','文件提交确认','补充资料说明','合同附件更新通知','系统维护通知'];
 const demoPeople=['李明 <liming@example.com>','王丽 <wangli@example.com>','陈强 <chenqiang@example.com>','李娜 <lina@example.com>','张伟 <zhangwei@example.com>','刘洋 <liuyang@example.com>','周敏 <zhoumin@example.com>','系统通知 <notice@example.com>'];

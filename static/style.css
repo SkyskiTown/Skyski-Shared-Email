@@ -123,3 +123,6 @@ html:is([data-skyski-theme=dark],[data-skyski-custom=true]) #attachment-pane .at
 html:is([data-skyski-theme=dark],[data-skyski-custom=true]) input[type=file]::file-selector-button{font:inherit;background:var(--ui-button-bg);color:var(--ui-text);border:1px solid var(--ui-button-border);border-radius:5px;padding:4px 8px;margin-right:8px}
 html:is([data-skyski-theme=dark],[data-skyski-custom=true]) input[type=file]::file-selector-button:hover{background:var(--ui-button-hover)}
 html:is([data-skyski-theme=dark],[data-skyski-custom=true]) select option{background:var(--ui-field);color:var(--ui-text)}
+
+/* Message body keeps its minimum size, then follows actual wrapped content. The reading panel/dialog scrolls, not the textarea. */
+textarea.mail-body-field{display:block;box-sizing:border-box;width:100%;min-height:140px;height:auto;max-height:none;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;field-sizing:content}
