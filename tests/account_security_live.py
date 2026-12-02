@@ -1,0 +1,107 @@
+"""Actual Chromium two-user account administration, TOTP and SSE notifications."""
+import os,sys,tempfile,threading,time,socket
+from pathlib import Path
+from email.message import EmailMessage
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+OUT=Path(sys.argv[1]);OUT.mkdir(parents=True,exist_ok=True)
+with tempfile.TemporaryDirectory() as data:
+    with socket.socket() as s:
+        s.bind(('127.0.0.1',0));port=s.getsockname()[1]
+    base='http://localhost:'+str(port)
+    os.environ.update(DATA_DIR=data,PUBLIC_URL=base,AI_MODE='off')
+    import app as a
+    import account_security as sec
+    import uvicorn
+    a.init()
+    pw='browser-secure-12345';temp='browser-temporary-12345';final='browser-final-12345'
+    with a.db() as c:
+        a.add_user(c,'管理员',pw,'admin');a.add_user(c,'协作者',pw,'agent')
+    server=uvicorn.Server(uvicorn.Config(a.app,host='127.0.0.1',port=port,log_level='error'))
+    t=threading.Thread(target=server.run,daemon=True);t.start()
+    for _ in range(100):
+        if server.started:break
+        time.sleep(.05)
+    assert server.started
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--no-proxy-server'])
+            admin=browser.new_page(viewport={'width':1440,'height':900});agent=browser.new_page(viewport={'width':1440,'height':900})
+            errors=[]
+            for page in (admin,agent):
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.on('dialog',lambda d:d.accept())
+            def login(page,name,password,second=None,forced=False):
+                page.goto(base);page.locator('#username').fill(name);page.locator('#password').fill(password);page.get_by_role('button',name='登录',exact=True).click()
+                if second:
+                    expect(page.locator('#verifyform')).to_be_visible();expect(page.locator('#workspace')).to_be_hidden()
+                    page.get_by_label('动态验证码或恢复码',exact=True).fill(second);page.get_by_role('button',name='验证并登录',exact=True).click()
+                if forced:expect(page.locator('#forced-password')).to_be_visible()
+                else:expect(page.locator('#compose')).to_be_visible()
+            def security(page):
+                page.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
+                page.get_by_role('button',name='账户安全',exact=True).click()
+                expect(page.get_by_role('dialog',name='账户安全')).to_be_visible()
+            login(admin,'管理员',pw);login(agent,'协作者',pw)
+            # Wait for both SSE streams to deliver their initial snapshot.
+            for page in (admin,agent):page.wait_for_function('lastEvent !== null')
+            m=EmailMessage();m['From']='sender@example.org';m['To']='team@example.org';m['Subject']='实时通知验证';m['Message-ID']='<notify@sample.org>';m.set_content('测试通知')
+            mid=a.ingest('gmail','live-notice',m.as_bytes())
+            for page in (admin,agent):
+                expect(page.locator('#notification-count')).to_have_text('1',timeout=6000)
+                expect(page.get_by_role('button',name='实时通知验证',exact=True)).to_be_visible(timeout=6000)
+            agent.locator('#notifications-toggle').click()
+            expect(agent.get_by_role('dialog',name='实时通知')).to_be_visible()
+            expect(agent.locator('.notification-row')).to_contain_text('新邮件')
+            agent.screenshot(path=str(OUT/'notifications.png'))
+            agent.get_by_role('button',name='全部标为已读').click()
+            expect(agent.locator('#notification-count')).to_be_hidden()
+            expect(admin.locator('#notification-count')).to_have_text('1')
+            agent.get_by_role('button',name='关闭',exact=True).click()
+            agent.locator('#compose').click();agent.get_by_label('正文',exact=True).fill('实时更新期间保留草稿内容')
+            expect(agent.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+            m.replace_header('Subject','第二封实时邮件');m.replace_header('Message-ID','<notify2@sample.org>');a.ingest('gmail','live-notice2',m.as_bytes())
+            expect(agent.locator('#notification-count')).to_have_text('1',timeout=6000)
+            expect(agent.get_by_label('正文',exact=True)).to_have_value('实时更新期间保留草稿内容')
+            # Enable TOTP in actual settings, using the manually entered authenticator key.
+            security(agent);agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(pw)
+            agent.get_by_role('button',name='开始设置二步验证').click()
+            expect(agent.locator('.factor-panel .recovery-codes')).to_be_visible()
+            key=agent.locator('.factor-panel .recovery-codes').text_content()
+            agent.get_by_label('身份验证器六位验证码').fill(sec.totp(key,sec.totp_step()))
+            agent.get_by_role('button',name='确认启用').click()
+            expect(agent.get_by_role('heading',name='一次性恢复码')).to_be_visible()
+            codes=agent.locator('.recovery-codes').text_content().splitlines();assert len(codes)==8
+            # Do not capture recovery secrets in artifacts.
+            agent.get_by_role('button',name='我已安全保存').click()
+            agent.locator('#logout').click();expect(agent.locator('#username')).to_be_visible()
+            login(agent,'协作者',pw,codes[0])
+            security(agent);expect(agent.get_by_text('已启用。登录时需使用动态验证码或一次性恢复码。')).to_be_visible()
+            agent.screenshot(path=str(OUT/'account-security.png'))
+            agent.get_by_role('button',name='关闭',exact=True).click()
+            # Admin state change disconnects the other browser without manual refreshing.
+            admin.get_by_role('button',name='用户管理',exact=True).click()
+            admin.get_by_role('button',name='协作者 · 处理人员 · 启用',exact=True).click()
+            expect(admin.get_by_role('heading',name='协作者',exact=True)).to_be_visible()
+            admin.screenshot(path=str(OUT/'user-management.png'))
+            admin.get_by_label('管理员当前密码').fill(pw);admin.get_by_role('button',name='停用账户',exact=True).click()
+            expect(admin.get_by_role('button',name='重新启用账户')).to_be_visible()
+            expect(agent.locator('#username')).to_be_visible(timeout=7000)
+            admin.get_by_label('管理员当前密码').fill(pw);admin.get_by_role('button',name='重新启用账户').click()
+            expect(admin.get_by_role('button',name='停用账户')).to_be_visible()
+            login(agent,'协作者',pw,codes[1])
+            admin.get_by_label('管理员当前密码').fill(pw);admin.get_by_label('临时密码',exact=True).fill(temp);admin.get_by_label('确认临时密码',exact=True).fill(temp)
+            admin.get_by_role('button',name='重置密码',exact=True).click()
+            expect(agent.locator('#username')).to_be_visible(timeout=7000)
+            login(agent,'协作者',temp,codes[2],forced=True)
+            expect(agent.locator('#workspace')).to_be_hidden()
+            agent.get_by_label('临时密码',exact=True).fill(temp);agent.get_by_label('新密码',exact=True).fill(final);agent.get_by_label('确认新密码',exact=True).fill(final)
+            agent.get_by_role('button',name='修改密码并重新登录').click();expect(agent.locator('#username')).to_be_visible()
+            login(agent,'协作者',final,codes[3]);security(agent)
+            agent.get_by_label('二步验证操作所需当前密码',exact=True).fill(final);agent.get_by_label('动态验证码或恢复码',exact=True).fill(codes[4]);agent.get_by_role('button',name='关闭二步验证').click()
+            expect(agent.locator('#username')).to_be_visible();login(agent,'协作者',final)
+            assert not errors,errors
+            print('PASS: actual two-browser SSE, independent read status, draft preservation, TOTP enrollment/login, recovery codes, disable/enable and forced password reset',flush=True)
+            browser.close()
+    finally:
+        server.should_exit=True;t.join(timeout=5)

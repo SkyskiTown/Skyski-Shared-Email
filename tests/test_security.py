@@ -1,0 +1,164 @@
+"""Isolated account-security regression; no external mailbox or identity service."""
+import os, sys, tempfile
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+_tmp=tempfile.TemporaryDirectory()
+os.environ.setdefault('DATA_DIR',_tmp.name)
+import app as a
+import account_security as sec
+from fastapi.testclient import TestClient
+from cryptography.fernet import Fernet
+from email.message import EmailMessage
+import pytest
+
+H={'X-Inbox-Request':'1'}
+PW='account-test-12345'
+NEW='temporary-123456'
+FINAL='replacement-123456'
+def post(c,path,body):return c.post(path,json=body,headers=H)
+def signin(c,name,pw=PW):return post(c,'/api/login',{'name':name,'password':pw})
+@pytest.fixture
+def env(tmp_path,monkeypatch):
+    monkeypatch.setattr(a,'DATA',tmp_path)
+    monkeypatch.setattr(a,'FERNET',Fernet(Fernet.generate_key()))
+    monkeypatch.setattr(a,'FAIL',{})
+    monkeypatch.setattr(sec,'ATTEMPTS',{})
+    a.init()
+    with a.db() as c:
+        for name,role in [('root-admin','admin'),('agent-one','agent'),('agent-two','agent'),('supervisor-one','supervisor')]:a.add_user(c,name,PW,role)
+    clients=[TestClient(a.app) for _ in range(4)]
+    for cl,name in zip(clients,['root-admin','agent-one','agent-two','supervisor-one']):assert signin(cl,name).status_code==200
+    yield clients
+    for cl in clients:cl.close()
+def uid(c):return c.get('/api/me').json()['id']
+def newmail(rid):
+    m=EmailMessage();m['From']='source@example.org';m['To']='team@example.org';m['Subject']=rid;m['Message-ID']='<'+rid+'@example.org>';m.set_content(rid)
+    return a.ingest('gmail',rid,m.as_bytes())
+def test_totp_rfc_vector():
+    assert sec.totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',1)=='287082'
+def test_account_state_and_password_reset(env):
+    admin,agent,other,supervisor=env;id=uid(agent);path='/api/admin/users/'+str(id)
+    assert agent.get('/api/admin/users').status_code==403
+    assert supervisor.get('/api/admin/users').status_code==403
+    assert not any('password'==k or 'totp_secret'==k for row in admin.get('/api/admin/users').json() for k in row)
+    assert post(admin,'/api/admin/users/'+str(uid(admin))+'/state',{'active':False,'current_password':PW}).status_code==400
+    assert post(other,path+'/state',{'active':False,'current_password':PW}).status_code==403
+    mid=newmail('state-test')
+    assert post(admin,f'/api/messages/{mid}/action',{'action':'assign','target':id}).status_code==200
+    old=TestClient(a.app);assert signin(old,'agent-one').status_code==200
+    assert post(admin,path+'/state',{'active':False,'current_password':'wrong-password'}).status_code==403
+    assert post(admin,path+'/state',{'active':False,'current_password':PW}).status_code==200
+    assert agent.get('/api/me').status_code==401 and old.get('/api/messages').status_code==401
+    assert signin(agent,'agent-one').status_code==401
+    assert all(row['id']!=id for row in admin.get('/api/users').json())
+    assert next(row for row in admin.get('/api/admin/users').json() if row['id']==id)['active']==0
+    assert admin.get(f'/api/messages/{mid}').json()['owner']==id
+    assert post(admin,f'/api/messages/{mid}/action',{'action':'assign','target':id}).status_code==400
+    assert post(admin,f'/api/messages/{mid}/action',{'action':'assign','target':uid(other)}).status_code==200
+    assert post(admin,path+'/state',{'active':True,'current_password':PW}).status_code==200
+    assert old.get('/api/me').status_code==401
+    assert signin(agent,'agent-one').status_code==200
+    assert post(admin,path+'/password',{'new_password':'short','current_password':PW}).status_code==400
+    assert post(admin,path+'/password',{'new_password':PW,'current_password':PW}).status_code==400
+    assert post(admin,path+'/password',{'new_password':NEW,'current_password':PW}).status_code==200
+    assert agent.get('/api/me').status_code==401
+    assert signin(agent,'agent-one',PW).status_code==401
+    assert signin(agent,'agent-one',NEW).json()['must_change_password']
+    assert agent.get('/api/messages').status_code==403 and agent.get('/api/notifications').status_code==403
+    assert post(agent,'/api/security/password',{'current_password':NEW,'new_password':FINAL}).status_code==200
+    assert agent.get('/api/me').status_code==401
+    # reset the IP throttle between independent successful authentication scenarios.
+    a.FAIL.clear()
+    assert signin(agent,'agent-one',FINAL).status_code==200
+    assert agent.get('/api/messages').status_code==200 and not agent.get('/api/me').json()['must_change_password']
+    logs=admin.get('/api/audit').json()
+    assert {'user_disable','user_enable','user_password_reset','password_change'}<={r['action'] for r in logs}
+    assert all(PW not in r['detail'] and NEW not in r['detail'] and FINAL not in r['detail'] for r in logs)
+def test_totp_login_replay_recovery_and_reset(env,monkeypatch):
+    admin,agent,other,_=env;id=uid(agent);step=[60000000];monkeypatch.setattr(sec,'totp_step',lambda:step[0])
+    second=TestClient(a.app);assert signin(second,'agent-one').status_code==200
+    assert post(agent,'/api/security/totp/start',{'current_password':'wrong'}).status_code==403
+    setup=post(agent,'/api/security/totp/start',{'current_password':PW}).json();key=setup['secret']
+    assert setup['uri'].startswith('otpauth://totp/') and key in setup['uri']
+    with a.db() as c:
+        r=c.execute('SELECT totp_pending,totp_secret FROM users WHERE id=?',(id,)).fetchone()
+        assert key.encode() not in r['totp_pending'] and r['totp_secret'] is None
+    assert post(agent,'/api/security/totp/confirm',{'current_password':PW,'code':'not-a-code'}).status_code==400
+    code=sec.totp(key,step[0]);response=post(agent,'/api/security/totp/confirm',{'current_password':PW,'code':code})
+    assert response.status_code==200,response.text
+    codes=response.json()['recovery_codes'];assert len(set(codes))==8
+    assert agent.get('/api/me').json()['totp_enabled'] and second.get('/api/me').status_code==401
+    with a.db() as c:
+        row=c.execute('SELECT totp_secret FROM users WHERE id=?',(id,)).fetchone()
+        assert key.encode() not in row[0]
+        hashes={r[0] for r in c.execute('SELECT digest FROM recovery_codes WHERE user_id=?',(id,))}
+        assert hashes=={sec.digest(x) for x in codes}
+    login=TestClient(a.app);res=signin(login,'agent-one');assert res.json()['requires_totp'];challenge=res.json()['challenge']
+    assert login.get('/api/messages').status_code==401
+    assert post(login,'/api/login/verify',{'challenge':challenge,'code':code}).status_code==401
+    step[0]+=1;code=sec.totp(key,step[0])
+    assert post(login,'/api/login/verify',{'challenge':challenge,'code':code}).status_code==200
+    assert login.get('/api/messages').status_code==200
+    assert post(login,'/api/login/verify',{'challenge':challenge,'code':code}).status_code==401
+    another=TestClient(a.app);challenge=signin(another,'agent-one').json()['challenge']
+    assert post(another,'/api/login/verify',{'challenge':challenge,'code':code}).status_code==401
+    assert post(another,'/api/login/verify',{'challenge':challenge,'code':codes[0]}).status_code==200
+    replay=TestClient(a.app);challenge=signin(replay,'agent-one').json()['challenge']
+    assert post(replay,'/api/login/verify',{'challenge':challenge,'code':codes[0]}).status_code==401
+    assert post(admin,f'/api/admin/users/{id}/password',{'current_password':PW,'new_password':NEW}).status_code==200
+    assert login.get('/api/me').status_code==401 and another.get('/api/me').status_code==401
+    assert post(replay,'/api/login/verify',{'challenge':challenge,'code':codes[1]}).status_code==401
+    a.FAIL.clear()
+    challenge=signin(replay,'agent-one',NEW).json()['challenge']
+    assert post(replay,'/api/login/verify',{'challenge':challenge,'code':codes[1]}).json()['must_change_password']
+    assert replay.get('/api/messages').status_code==403
+    assert post(replay,'/api/security/password',{'current_password':NEW,'new_password':FINAL}).status_code==200
+    challenge=signin(replay,'agent-one',FINAL).json()['challenge']
+    assert post(replay,'/api/login/verify',{'challenge':challenge,'code':codes[2]}).status_code==200
+    assert post(replay,'/api/security/totp/disable',{'current_password':FINAL,'code':'invalid'}).status_code==403
+    new=post(replay,'/api/security/totp/recovery',{'current_password':FINAL,'code':codes[3]})
+    assert new.status_code==200,new.text
+    assert post(replay,'/api/security/totp/disable',{'current_password':FINAL,'code':codes[4]}).status_code==403
+    assert post(replay,'/api/security/totp/disable',{'current_password':FINAL,'code':new.json()['recovery_codes'][0]}).status_code==200
+    assert replay.get('/api/me').status_code==401
+    assert signin(replay,'agent-one',FINAL).json()['ok']
+    assert not replay.get('/api/me').json()['totp_enabled']
+def test_challenge_expiry_attempts_and_pending_expiry(env,monkeypatch):
+    _,agent,_,_=env;step=[60000000];monkeypatch.setattr(sec,'totp_step',lambda:step[0])
+    key=post(agent,'/api/security/totp/start',{'current_password':PW}).json()['secret']
+    with a.db() as c:c.execute('UPDATE users SET totp_pending_until=0 WHERE id=?',(uid(agent),))
+    assert post(agent,'/api/security/totp/confirm',{'current_password':PW,'code':sec.totp(key,step[0])}).status_code==409
+    key=post(agent,'/api/security/totp/start',{'current_password':PW}).json()['secret']
+    assert post(agent,'/api/security/totp/confirm',{'current_password':PW,'code':sec.totp(key,step[0])}).status_code==200
+    login=TestClient(a.app);challenge=signin(login,'agent-one').json()['challenge'];step[0]+=1
+    with a.db() as c:c.execute('UPDATE login_challenges SET expires=0 WHERE token=?',(sec.digest(challenge),))
+    assert post(login,'/api/login/verify',{'challenge':challenge,'code':sec.totp(key,step[0])}).status_code==401
+    challenge=signin(login,'agent-one').json()['challenge']
+    for _ in range(5):assert post(login,'/api/login/verify',{'challenge':challenge,'code':'invalid'}).status_code==401
+    assert post(login,'/api/login/verify',{'challenge':challenge,'code':sec.totp(key,step[0])}).status_code==401
+    assert login.get('/api/me').status_code==401
+def test_notifications_audience_read_state_and_dedup(env):
+    admin,agent,other,supervisor=env;id=uid(agent)
+    mid=newmail('notice-test')
+    for c in env:
+        n=c.get('/api/notifications').json();assert n['unread']==1 and n['items'][0]['kind']=='receive'
+        assert 'detail' not in n['items'][0] and n['items'][0]['message_id']==mid
+    assert post(admin,f'/api/messages/{mid}/action',{'action':'assign','target':id}).status_code==200
+    n=agent.get('/api/notifications').json();assign=next(x for x in n['items'] if x['kind']=='assign')
+    assert other.get('/api/notifications').json()['unread']==1
+    assert post(other,'/api/notifications/read',{'ids':[assign['id']]}).status_code==200
+    assert agent.get('/api/notifications').json()['unread']==2
+    assert post(agent,'/api/notifications/read',{'ids':[assign['id']]}).json()['unread']==1
+    assert post(admin,f'/api/messages/{mid}/action',{'action':'note','note':'private note'}).status_code==200
+    payload={'message_id':mid,'recipient':'source@example.org','subject':'Review','body':'body','reply':True}
+    r=post(agent,'/api/drafts',payload);assert r.status_code==200,r.text
+    did=r.json()['id'];assert post(agent,f'/api/drafts/{did}/action',{'action':'submit','revision':1}).status_code==200
+    for c in (admin,supervisor):assert any(i['kind']=='draft_submit' and i['draft_id']==did for i in c.get('/api/notifications').json()['items'])
+    assert not any(i['kind']=='draft_submit' for i in other.get('/api/notifications').json()['items'])
+    assert post(admin,f'/api/drafts/{did}/action',{'action':'approve','revision':1}).status_code==200
+    n=agent.get('/api/notifications').json();assert any(i['kind']=='draft_approve' and i['draft_id']==did for i in n['items'])
+    assert post(agent,'/api/notifications/read',{'through':n['latest']}).json()['unread']==0
+    assert agent.get('/api/notifications').json()['unread']==0
+    assert other.get('/api/notifications').json()['unread']==1
+    assert TestClient(a.app).get('/api/notifications').status_code==401
+    assert TestClient(a.app).get('/api/events').status_code==401

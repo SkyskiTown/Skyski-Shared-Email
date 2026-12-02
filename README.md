@@ -162,3 +162,7 @@ v0.9.5 新增收件人地址色块、暗黑模式、定时切换及自定义外�
 **正文自动缩回**
 
 ![正文自动缩回](docs/screenshots/header-body-collapsed.png)
+
+
+
+开发版新增账户停用、密码重置、二步验证及实时通知. 详见 [用户管理与账户安全](README-Security.md). 测试结果以 GitHub Actions 为准, 正式版仍为 v0.9.6.

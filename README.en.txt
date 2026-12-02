@@ -86,3 +86,6 @@ Expanded message body
 Collapsed message body
 
 图片: Collapsed message body (docs/screenshots/header-body-collapsed.png)
+
+
+Development branch: account disable/reactivation, forced password reset, TOTP with recovery codes and in-app SSE notifications. See README-Security.md / README-Security.txt; regression results are tracked in GitHub Actions.

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS recovery_codes(user_id INTEGER NOT NULL REFERENCES us
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id),ts REAL NOT NULL,kind TEXT NOT NULL,message_id INTEGER,draft_id INTEGER,seen INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id,id);
 CREATE INDEX IF NOT EXISTS notifications_unread ON notifications(user_id,seen);
+CREATE INDEX IF NOT EXISTS audit_action_id ON audit(action,id);
 """)
     c.execute('DELETE FROM login_challenges WHERE expires<?',(time.time(),))
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
@@ -23,9 +24,10 @@ def totp(secret,counter):
     value=hmac.new(key,struct.pack('>Q',counter),hashlib.sha1).digest()
     i=value[-1]&15
     return '%06d'%((int.from_bytes(value[i:i+4],'big')&0x7fffffff)%1000000)
+def totp_step():return int(time.time())//30
 def matching_step(secret,code,last=-1):
     if not re.fullmatch(r'[0-9]{6}',code):return None
-    step=int(time.time())//30
+    step=totp_step()
     for n in (step,step-1,step+1):
         if n>last and n>=0 and hmac.compare_digest(totp(secret,n),code):return n
     return None
@@ -152,6 +154,7 @@ def install(a):
             if not row or row['expires']<=time.time() or row['attempts']>=5:
                 raise HTTPException(401,'验证请求已失效，请重新登录')
             u=current(c,row['user_id'])
+            limited(('login-second',u['id']))
             if verify_second(c,a,u,v.code):
                 c.execute('DELETE FROM login_challenges WHERE user_id=?',(u['id'],))
                 result=issue_session(c,a,u,resp)

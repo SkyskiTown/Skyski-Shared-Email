@@ -8,6 +8,8 @@ on:
       - 'tests/test_windows_deploy.py'
       - 'static/**'
       - 'tests/**'
+      - 'app.py'
+      - 'account_security.py'
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -40,7 +42,7 @@ jobs:
         run: |
           mkdir -p full-regression
           failed=0
-          for script in docs_live templates_live stationery_live header_fields_live recipient_appearance_live browser_smoke; do
+          for script in docs_live templates_live stationery_live header_fields_live recipient_appearance_live browser_smoke account_security_live; do
             if ! python "tests/$script.py" "full-regression/$script" > "full-regression/$script.log" 2>&1; then
               echo "::error::$script failed"; failed=1
             fi
@@ -75,7 +77,7 @@ jobs:
         run: |
           python -m pip install -r requirements-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -ra tests/test_windows_deploy.py tests/test_recipients.py
+          python -m pytest -ra tests/test_windows_deploy.py tests/test_recipients.py tests/test_security.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/build_packages.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
