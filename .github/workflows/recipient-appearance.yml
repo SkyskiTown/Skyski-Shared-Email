@@ -6,7 +6,11 @@ on:
       - 'static/preferences.js'
       - 'static/app.js'
       - 'recipient_addresses.py'
-      - 'tests/recipient_appearance_live.py'
+      - 'tests/**'
+      - 'static/**'
+      - 'mailcore.py'
+      - 'workflow.py'
+      - 'app.py'
       - '.github/workflows/recipient-appearance.yml'
   workflow_dispatch:
 permissions:
