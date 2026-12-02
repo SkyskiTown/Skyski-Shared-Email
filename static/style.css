@@ -61,3 +61,45 @@
 
 /* Compose and template header values wrap without inserting line breaks. */
 textarea.mail-header-field{min-height:0;height:auto;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;line-height:1.55;field-sizing:content}
+
+
+/* Recipient editor: the in-progress address remains ordinary input text. */
+.recipient-label{margin-bottom:6px}.recipient-box{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:40px;border:1px solid #d5deea;border-radius:7px;background:var(--ui-field,#edf1f5);padding:5px 8px;cursor:text}
+.recipient-box:focus-within{outline:2px solid var(--ui-accent,#1765e8);outline-offset:2px}
+.recipient-chips{display:contents}.recipient-chip{display:inline-flex;align-items:center;min-width:0;max-width:100%;background:#175dce;color:#fff;border-radius:4px;overflow:hidden}
+.recipient-chip.invalid{background:#b42335}.recipient-chip button{font:inherit;color:#fff!important;background:transparent!important;border:0!important;border-radius:0;padding:3px 7px;box-shadow:none;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.recipient-chip .recipient-remove{flex:none;padding:3px 7px;border-left:1px solid #ffffff55!important}.recipient-chip button:hover{background:#ffffff22!important}.recipient-chip button:focus-visible{outline:2px solid white;outline-offset:-3px}
+#detail .recipient-box input{flex:1 1 190px;width:auto;min-width:min(120px,100%);max-width:100%;padding:4px;border:0;background:transparent;color:inherit;outline:none}.recipient-hint{margin:4px 0 12px}.recipient-error{color:#b42335;font-size:13px}.recipient-box.disabled{opacity:.65;cursor:default}
+.appearance-dialog{width:min(92vw,690px);max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:22px;background:#fafbfc;color:inherit}.appearance-dialog::backdrop{background:#0007}.appearance-form{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}.appearance-form label{margin:4px 0}.appearance-form select{width:100%}.appearance-times,.appearance-colors{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.appearance-form h3{grid-column:1/-1;margin:8px 0 0}.appearance-colors input{height:38px;padding:4px;cursor:pointer}#appearance-settings{width:100%}.appearance-dialog .actions{justify-content:flex-end}
+html{font-size:var(--ui-font,14px)}
+#detail .message-body{font-size:calc(var(--ui-font,14px) + 1px)}
+html[data-skyski-density=compact] .mailrow{padding-top:6px;padding-bottom:6px}
+html[data-skyski-density=compact] .navigation nav button{padding-top:4px;padding-bottom:4px}
+html[data-skyski-density=compact] #detail{padding-top:12px;padding-bottom:12px}
+@media(max-width:700px){.appearance-dialog{padding:12px}.appearance-form{grid-template-columns:1fr}.appearance-colors{gap:6px}.appearance-dialog .actions{justify-content:flex-start}}
+/* Apply custom colors without altering stationery content or original attachment images. */
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]){
+ color:var(--ui-text);background:var(--ui-header);--blue:var(--ui-accent);--muted:color-mix(in srgb,var(--ui-text) 76%,var(--ui-paper));--line:color-mix(in srgb,var(--ui-text) 21%,var(--ui-paper));--side-line:var(--line);
+ --ui-selected:color-mix(in srgb,var(--ui-accent) 25%,var(--ui-list));--ui-hover:color-mix(in srgb,var(--ui-text) 8%,var(--ui-paper));
+ --ui-link:color-mix(in srgb,var(--ui-text) 84%,var(--ui-accent));
+}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.topbar,.reading-column){background:var(--ui-header);color:var(--ui-text);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.navigation,.template-list){background:var(--ui-sidebar);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.list-column,.list-header,#inbox-filters,.attachment-column,.template-content){background:var(--ui-list);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(#detail,#login,.account-pop,.previewdialog,.template-dialog,.template-head,.appearance-dialog){background:var(--ui-paper);color:var(--ui-text);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.mailrow,.assist-section,.notes-panel,.ruleblock,.stationery-designer,.template-item,.template-preview,pre){background:var(--ui-field);color:var(--ui-text);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.message-body,.assist-section pre){background:transparent;color:var(--ui-text);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(button:not(.primary),input,select,textarea,.topbar form,.recipient-box,#detail button:not(.primary),#detail select,#detail input,#detail textarea,.attachmentrow .attachment-download,#attachment-content .attachmentrow .attachment-download){background:var(--ui-field);color:var(--ui-text);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.topbar form input,#detail .recipient-box input,.navigation nav button){background:transparent;color:var(--ui-text)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.topbar form button,.topbar #logout,.attachment-column>button,.list-rail button,#refresh){background:var(--ui-field);color:var(--ui-text);border-color:var(--line)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(button:not(.primary):hover,.mailrow:hover,#detail button:not(.primary):hover,.attachmentrow .attachment-download:hover){background:var(--ui-hover)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.navigation nav button.active,#inbox-filters button.active,.mailrow.selected,.template-item.active){background:var(--ui-selected);color:var(--ui-text);border-color:var(--ui-accent)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) .primary{background:var(--ui-accent);color:white;border-color:var(--ui-accent)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) .primary:hover{filter:brightness(.9)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.mailrow strong,.message-body,.empty-reading h2,#detail .empty-reading h2,.account-menu summary,.template-content h4,.template-tools button){color:var(--ui-text)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(a,.attachmentrow a){color:var(--ui-link)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.muted,.message-meta .stamp,.topbar .version,.topbar .search-icon,input::placeholder,.topbar form input::placeholder){color:var(--muted)}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) :is(.tag,#attachment-count,.avatar){background:var(--ui-selected);color:var(--ui-text)}
+html[data-skyski-theme=dark] .recipient-error{color:#ff9aa6}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) .recipient-chip button{background:transparent!important;color:white!important}
+html:is([data-skyski-theme=dark],[data-skyski-custom=true]) .recipient-chip button:hover{background:#ffffff22!important}

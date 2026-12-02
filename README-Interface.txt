@@ -48,3 +48,6 @@ AI 分类与邮件自动处理规则不再占用主导航, 管理员可以在系
 
 图片: 删除多余内容后自动缩回 (docs/screenshots/header-collapsed.png)
 
+
+
+开发版新增收件人地址色块、暗黑模式、定时切换及自定义外观，详见 README-Appearance.txt。此前的截图和部署包仍为上一发布版本。

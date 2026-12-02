@@ -48,10 +48,10 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.4-icon1">','<style>'+ (static/'style.css').read_text()+'</style>')
-            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/app.js?v=0.9.4" defer></script>','')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
-            html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
+            html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'preferences.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
             page.set_content(html);expect(page.locator('#username')).to_be_visible()
         page.locator('#username').fill('管理员');page.locator('#password').fill('demo-password-12345');page.get_by_role('button',name='登录',exact=True).click();expect(page.locator('#list .mailrow')).to_have_count(5)
         from PIL import Image,ImageDraw

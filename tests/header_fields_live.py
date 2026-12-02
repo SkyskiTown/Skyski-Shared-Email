@@ -48,28 +48,29 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.4-icon1">','<style>'+ (static/'style.css').read_text()+'</style>')
-            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/app.js?v=0.9.4" defer></script>','')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
-            html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
+            html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'preferences.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
             page.set_content(html);expect(page.locator('#username')).to_be_visible()
         page.locator('#username').fill('管理员');page.locator('#password').fill('demo-password-12345');page.get_by_role('button',name='登录',exact=True).click();expect(page.locator('#list .mailrow')).to_have_count(5)
         page.locator('#compose').click()
         to=page.get_by_label('收件人',exact=True);subject=page.get_by_label('主题',exact=True);body=page.get_by_label('正文',exact=True)
         def height(el):return el.evaluate('(e)=>e.getBoundingClientRect().height')
-        normal=(height(to),height(subject))
+        box=page.locator('.recipient-box');normal=(height(box),height(subject))
         recipients=', '.join(f'project-team-member-{i}@example.org' for i in range(1,13))
         long_subject='关于项目资料提交、工作进度、后续维护与协作安排的相关通知（请各部门核对并回复）'*7
         to.fill(recipients);subject.fill(long_subject);body.fill('您好，请查收本次项目资料。')
         expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
-        assert height(to)>normal[0]+15 and height(subject)>normal[1]+15,(normal,height(to),height(subject))
-        assert to.input_value()==recipients and subject.input_value()==long_subject
+        assert height(box)>normal[0]+15 and height(subject)>normal[1]+15,(normal,height(to),height(subject))
+        expect(page.locator('.recipient-chip.valid')).to_have_count(13);assert subject.input_value()==long_subject
         saved=page.evaluate('async()=>{let rows=await api("/drafts");return await api("/drafts/"+rows[0].id)}')
         assert saved['recipient']==recipients and saved['subject']==long_subject
         page.screenshot(path=str(OUT/'expanded.png'))
         subject.fill('测试\n换行');expect(subject).to_have_value('测试 换行');subject.press('End');subject.press('Enter');expect(subject).to_have_value('测试 换行')
+        while page.locator('.recipient-remove').count():page.locator('.recipient-remove').first.click()
         to.fill('one@example.org');subject.fill('短主题');expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
-        assert abs(height(to)-normal[0])<2 and abs(height(subject)-normal[1])<2,(normal,height(to),height(subject))
+        assert abs(height(box)-normal[0])<8 and abs(height(subject)-normal[1])<2,(normal,height(to),height(subject))
         page.screenshot(path=str(OUT/'collapsed.png'))
         page.get_by_role('button',name='‹ 返回列表',exact=True).click();page.get_by_role('button',name='项目资料及进度更新',exact=True).click();page.get_by_role('button',name='回复',exact=True).click()
         reply=page.get_by_label('主题',exact=True);expect(reply).to_have_value('Re: 项目资料及进度更新');h=height(reply);reply.fill(long_subject);assert height(reply)>h+15;reply.fill('Re: 项目资料及进度更新');assert abs(height(reply)-h)<2

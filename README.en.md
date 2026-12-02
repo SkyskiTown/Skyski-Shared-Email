@@ -51,3 +51,6 @@ Screenshots were captured from the running application using synthetic test data
 
 ![Auto-growing recipient and subject fields](docs/screenshots/header-expanded.png)
 
+
+
+Development: recipient address chips and per-browser light/dark/system/scheduled appearance, custom palettes and density. See README-Appearance.md. Existing package screenshots are from the preceding release.

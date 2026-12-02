@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
 import requests
 from mailcore import parse, compose, PROVIDERS, config, Client
+from recipient_addresses import recipient_addresses
 import workflow, automation_rules as ar, outgoing_files as of, sys
 import attachment_preview as preview
 import mail_templates
@@ -273,8 +274,8 @@ def send(v:Send,u=Depends(user)):
     v.stationery=stationery.normalize(v.stationery)
     p=v.provider
     if p not in PROVIDERS or any(x in v.recipient+v.subject for x in '\r\n'):raise HTTPException(400,'发件参数无效')
-    addresses=getaddresses([v.recipient]);
-    if not addresses or any(not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',a) for _,a in addresses):raise HTTPException(400,'收件人地址无效')
+    try: recipient_addresses(v.recipient)
+    except ValueError: raise HTTPException(400,'收件人地址无效')
     # Serialize provider calls, including refresh token rotation; persist reservation before sending.
     with LOCKS[p]:
         try:cl,addr=client(p)

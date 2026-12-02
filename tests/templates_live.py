@@ -48,10 +48,10 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.4-icon1">','<style>'+ (static/'style.css').read_text()+'</style>')
-            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/app.js?v=0.9.4" defer></script>','')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
-            html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
+            html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'preferences.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
             page.set_content(html);expect(page.locator('#username')).to_be_visible()
         page.locator('#username').fill('管理员');page.locator('#password').fill('demo-password-12345');page.get_by_role('button',name='登录',exact=True).click();expect(page.locator('#list .mailrow')).to_have_count(5)
         for data in [dict(name='资料提交',scope='shared',kind='new',subject='项目资料提交',body='您好，\n\n相关项目资料已整理完毕，请查收附件。\n如需补充信息，请随时与我们联系。\n\n谢谢！'),dict(name='收件确认',scope='shared',kind='reply',subject='',body='您好，\n\n感谢您的来信。我们已收到您提交的资料，将尽快核实并反馈处理结果。\n\n谢谢！'),dict(name='进度跟进',scope='personal',kind='both',subject='项目进度跟进',body='您好，\n\n想跟进一下目前的项目进度。如有新的信息，请告知。\n\n谢谢！')]:

@@ -127,3 +127,6 @@ python -m pytest -q
 
 ![收件人及主题自动扩展](docs/screenshots/header-expanded.png)
 
+
+
+开发版新增收件人地址色块、暗黑模式、定时切换及自定义外观，详见 [收件人和外观设置](README-Appearance.md)。此前的截图和部署包仍为上一发布版本。

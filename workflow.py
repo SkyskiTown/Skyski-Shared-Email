@@ -3,6 +3,7 @@ import json, os, time, re, secrets, threading, hashlib
 import automation_rules as ar
 import outgoing_files as of
 import stationery
+from recipient_addresses import recipient_addresses
 from urllib.parse import urlsplit
 from email.utils import getaddresses
 import requests
@@ -33,7 +34,9 @@ def ai_config():
     return url,model,key
 
 def valid_mail(provider,recipient,subject):
-    addresses=getaddresses([recipient]); return provider in ('gmail','outlook') and not any(x in recipient+subject for x in '\r\n') and bool(addresses) and all(re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',a) for _,a in addresses)
+    if provider not in ('gmail','outlook') or any(x in subject for x in '\r\n'): return False
+    try: return bool(recipient_addresses(recipient))
+    except ValueError: return False
 
 class Content(BaseModel):
     message_id:int|None=None
