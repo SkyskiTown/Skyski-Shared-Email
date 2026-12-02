@@ -63,7 +63,9 @@ with tempfile.TemporaryDirectory() as data:
         to.fill(recipients);subject.fill(long_subject);body.fill('您好，请查收本次项目资料。')
         expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
         assert height(box)>normal[0]+15 and height(subject)>normal[1]+15,(normal,height(to),height(subject))
-        expect(page.locator('.recipient-chip.valid')).to_have_count(13);assert subject.input_value()==long_subject
+        expect(page.locator('.recipient-chip.valid')).to_have_count(len(recipients.split(', ')))
+        assert page.locator('.recipient-chip.valid .recipient-edit').all_text_contents()==recipients.split(', ')
+        assert subject.input_value()==long_subject
         saved=page.evaluate('async()=>{let rows=await api("/drafts");return await api("/drafts/"+rows[0].id)}')
         assert saved['recipient']==recipients and saved['subject']==long_subject
         page.screenshot(path=str(OUT/'expanded.png'))
