@@ -100,6 +100,19 @@ const fresh=()=>({mode:'light',darkAt:'20:00',lightAt:'07:00',font:14,density:'n
 const isColor=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
 function luminance(c){const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));return .2126*r+.7152*g+.0722*b}
 function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+function mixColor(a,b,t){return '#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('')}
+function readableMix(base,tint,text,amount){
+ for(let t=amount;t>=.005;t/=2){const c=mixColor(base,tint,t);if(contrast(text,c)>=4.5)return c}
+ return base;
+}
+function buttonColors(p){
+ const bg=readableMix(p.field,p.text,p.text,.10),hover=readableMix(p.field,p.text,p.text,.18);
+ const active=readableMix(p.list,p.accent,p.text,.46);
+ return {bg,hover,active,'active-hover':readableMix(active,p.text,p.text,.10),
+  border:mixColor(p.field,p.text,.42),focus:p.text,
+  'primary-hover':mixColor(p.accent,'#000000',.16),
+  'disabled-text':readableMix(p.text,p.field,p.field,.32)};
+}
 function checkPalette(v){return v&&Object.keys(defaults.light).every(k=>isColor(v[k]))&&['header','sidebar','list','paper','field'].every(k=>contrast(v.text,v[k])>=4.5)&&contrast('#ffffff',v.accent)>=4.5}
 const isTime=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 function normalize(p){
@@ -118,6 +131,7 @@ function apply(p=preview||prefs){
  const scheme=resolveTheme(p,media.matches,new Date()),palette=p.palettes[scheme]||defaults[scheme];
  root.dataset.skyskiTheme=scheme;root.dataset.skyskiCustom=String(!!p.palettes[scheme]);root.dataset.skyskiDensity=p.density;root.style.colorScheme=scheme;root.style.setProperty('--ui-font',p.font+'px');
  for(const k of Object.keys(defaults.light))root.style.setProperty('--ui-'+k,palette[k]);
+ for(const [k,v] of Object.entries(buttonColors(palette)))root.style.setProperty('--ui-button-'+k,v);
 }
 function setUser(id){
  if(account===id)return;

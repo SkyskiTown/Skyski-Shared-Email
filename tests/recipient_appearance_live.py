@@ -51,12 +51,50 @@ with tempfile.TemporaryDirectory() as data:
             page.expose_binding('backendRequest',serve)
             static=ROOT/'static';html=(static/'index.html').read_text()
             logo='data:image/png;base64,'+base64.b64encode((static/'skyski.png').read_bytes()).decode()
-            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5">','<style>'+ (static/'style.css').read_text()+'</style>')
-            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
+            html=html.replace('/static/skyski.png',logo).replace('<link rel="stylesheet" href="/static/style.css?v=0.9.5-button1">','<style>'+ (static/'style.css').read_text()+'</style>')
+            html=html.replace('<script src="/static/layout.js?v=0.9.4" defer></script><script src="/static/preferences.js?v=0.9.5-button1" defer></script><script src="/static/app.js?v=0.9.5" defer></script>','')
             bridge="""window.fetch=async (url,opts={})=>{let r=await window.backendRequest(String(url),opts.method||'GET',opts.headers||{},opts.body||null);return new Response(r.body,{status:r.status,headers:{'Content-Type':r.type}})};"""
             html=html.replace('</body>','<script>'+bridge+'</script><script>'+(static/'layout.js').read_text()+'</script><script>'+(static/'preferences.js').read_text()+'</script><script>'+(static/'app.js').read_text()+'</script></body>')
             page.set_content(html);expect(page.locator('#username')).to_be_visible()
         page.locator('#username').fill('管理员');page.locator('#password').fill('demo-password-12345');page.get_by_role('button',name='登录',exact=True).click();expect(page.locator('#list .mailrow')).to_have_count(5)
+        def check_buttons():
+            bad=page.evaluate("""()=>{
+                const root=getComputedStyle(document.documentElement);
+                const color=s=>s.match(/[\\d.]+/g).map(Number);
+                const hex=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));
+                const eq=(a,b)=>a.slice(0,3).every((v,i)=>Math.abs(v-b[i])<=1);
+                const lum=a=>a.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+                const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+                const result=[];
+                for(const e of document.querySelectorAll('button,.attachment-download')){
+                    if(!e.getClientRects().length||e.closest('.recipient-chip')||e.disabled)continue;
+                    const st=getComputedStyle(e);
+                    if(st.visibility!=='visible')continue;
+                    let bg=color(st.backgroundColor);
+                    if(bg.length>3&&bg[3]===0){
+                        let p=e.parentElement;
+                        while(p&&bg.length>3&&bg[3]===0){bg=color(getComputedStyle(p).backgroundColor);p=p.parentElement}
+                    }
+                    if(ratio(color(st.color),bg)<4.5)result.push([e.textContent.trim(),'contrast',st.color,st.backgroundColor]);
+                    if(e.classList.contains('primary')){
+                        const want=hex(root.getPropertyValue('--ui-accent').trim());
+                        if(!eq(color(st.color),[255,255,255])||!eq(bg,want))result.push([e.textContent.trim(),'primary',st.color,st.backgroundColor]);
+                    }else if(e.matches('.active,.selected,[aria-pressed=true]')){
+                        const want=hex(root.getPropertyValue('--ui-button-active').trim());
+                        if(!eq(bg,want))result.push([e.textContent.trim(),'selected',st.backgroundColor,want]);
+                    }
+                }
+                return result;
+            }""")
+            assert not bad,bad
+        def check_hover(locator,token):
+            locator.hover()
+            page.wait_for_timeout(200)
+            actual=locator.evaluate("(e)=>getComputedStyle(e).backgroundColor")
+            wanted=page.locator('html').evaluate("(e,t)=>getComputedStyle(e).getPropertyValue(t).trim()",token)
+            expected='rgb('+', '.join(str(int(wanted[i:i+2],16)) for i in (1,3,5))+')'
+            assert actual==expected,(actual,expected)
+            page.mouse.move(1,1);page.wait_for_timeout(200)
         page.locator('#compose').click()
         to=page.get_by_label('收件人',exact=True)
         to.fill('first.last+tag@example.co.uk')
@@ -85,10 +123,22 @@ with tempfile.TemporaryDirectory() as data:
         expect(page.get_by_role('dialog',name='外观设置')).to_be_visible()
         page.get_by_label('显示模式',exact=True).select_option('dark')
         expect(page.locator('html')).to_have_attribute('data-skyski-theme','dark')
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
+        check_hover(page.get_by_role('button',name='保存设置',exact=True),'--ui-button-primary-hover')
+        check_hover(page.get_by_role('button',name='取消',exact=True),'--ui-button-hover')
         page.screenshot(path=str(OUT/'appearance-dark-settings.png'))
         page.get_by_role('button',name='保存设置',exact=True).click()
         page.locator('.account-menu summary').click()
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
+        check_hover(page.locator('#compose'),'--ui-button-primary-hover')
         page.screenshot(path=str(OUT/'dark-compose.png'))
+        page.get_by_role('button',name='邮件模板 ▾',exact=True).click()
+        expect(page.locator('.template-dialog')).to_be_visible()
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
+        page.get_by_role('button',name='关闭',exact=True).click()
         page.locator('.account-menu summary').evaluate("(e)=>{e.parentElement.open=true}")
         page.get_by_role('button',name='外观设置',exact=True).click()
         page.get_by_label('显示模式',exact=True).select_option('system')
@@ -104,6 +154,8 @@ with tempfile.TemporaryDirectory() as data:
         expect(page.locator('html')).to_have_attribute('data-skyski-custom','true')
         page.get_by_label('界面字号',exact=True).select_option('16')
         page.get_by_label('显示密度',exact=True).select_option('compact')
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
         page.screenshot(path=str(OUT/'appearance-custom.png'))
         page.get_by_role('button',name='保存设置',exact=True).click()
         assert page.locator('html').evaluate("(e)=>e.style.getPropertyValue('--ui-font')")=='16px'
@@ -148,6 +200,17 @@ with tempfile.TemporaryDirectory() as data:
         expect(page.locator('#compose')).to_be_visible()
         expect(page.locator('html')).to_have_attribute('data-skyski-theme','light')
         expect(page.locator('html')).to_have_attribute('data-skyski-density','normal')
+        # Verify dark navigation, selected filters and attachment controls on the real inbox.
+        page.locator('.account-menu summary').evaluate("(e)=>{e.parentElement.open=true}")
+        page.get_by_role('button',name='外观设置',exact=True).click()
+        page.get_by_label('显示模式',exact=True).select_option('dark')
+        page.get_by_role('button',name='保存设置',exact=True).click()
+        page.locator('.account-menu summary').evaluate("(e)=>{e.parentElement.open=false}")
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
+        selected=page.locator('#inbox-filters button.active')
+        expect(selected).to_have_count(1)
+        check_hover(selected,'--ui-button-active-hover')
         # Mobile layout is exercised on the real app, not on a static mock.
         page.set_viewport_size({'width':390,'height':844})
         page.get_by_role('button',name='项目资料及进度更新',exact=True).click()
@@ -155,6 +218,8 @@ with tempfile.TemporaryDirectory() as data:
         expect(page.locator('#listpane')).to_be_hidden()
         page.locator('#attachment-toggle').click()
         expect(page.locator('#attachment-pane')).to_be_visible()
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
         page.locator('#attachment-toggle').click()
         page.locator('#list-toggle').click()
         expect(page.locator('#listpane')).to_be_visible()
@@ -167,7 +232,10 @@ with tempfile.TemporaryDirectory() as data:
         page.get_by_label('主题',exact=True).fill('移动端草稿')
         page.get_by_label('正文',exact=True).fill('移动端输入与保存测试')
         expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)
+        page.mouse.move(1,1);page.wait_for_timeout(200)
+        check_buttons()
         page.screenshot(path=str(OUT/'mobile-compose.png'))
+        print('PASS: computed dark/custom button states, hover, selected filters and attachment readability',flush=True)
         assert not errors,errors
         print('PASS: actual scheduled midnight boundaries, persistence across reload, user isolation and mobile compose',flush=True)
         print('PASS: actual recipient chips, rejection, edit, appearance mode, device following, custom palette and density; '+mode,flush=True)
