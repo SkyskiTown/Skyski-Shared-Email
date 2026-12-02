@@ -357,7 +357,7 @@ async function displayMailNotification(item,uid,generation){
  const options={body:'收到一封新邮件，点击查看。',icon:'/static/skyski.png',tag:'skyski-mail-'+uid+'-'+item.message_id,data:{uid,mid:item.message_id}};
  const reg=await notificationWorker();
  if(!me||me.id!==uid||generation!==sessionGeneration||Notification.permission!=='granted')return false;
- if(reg){try{await reg.showNotification('Skyski 协作邮件中心',options);return true}catch{/* Desktop fallback for browsers without persistent notification support. */}}
+ if(reg){try{if(await workerNotice(reg,item,uid))return true}catch{/* Desktop fallback for browsers without persistent notification support. */}}
  try{
    const n=new Notification('Skyski 协作邮件中心',options);
    n.onclick=()=>{window.focus();if(me?.id===uid)openNotifiedMail(item.message_id).catch(e=>notice(e.message));n.close()};
@@ -395,7 +395,7 @@ function processMailEvents(data){
    };
    // One tab per account delivers each notification when the browser supports Web Locks.
    if(navigator.locks?.request)await navigator.locks.request('skyski-native-mail-'+uid,run);else await run();
- });
+ }).catch(()=>{});
 }
 function handleEvent(data){
  const previous=lastEvent;lastEvent=data;refreshNotificationSetting();processMailEvents(data);
@@ -414,9 +414,87 @@ if(typeof navigator!=='undefined'&&typeof document.querySelector==='function'){
  window.addEventListener('focus',refreshNotificationSetting);
  document.querySelector('.account-menu')?.addEventListener('toggle',refreshNotificationSetting);
 }
+
+// Background Web Push is independent of ordinary in-page notifications.
+let pushRegistered=false,installPrompt=null;
+function pushSupported(){return browserNoticeAvailable()&&'serviceWorker' in navigator&&'PushManager' in window}
+function refreshPushSetting(){
+ const b=$('background-push-settings');if(!b)return;
+ b.textContent=pushRegistered?'关闭后台推送':'启用后台推送';
+ b.disabled=!pushSupported();
+ if(!pushSupported())b.title='需要支持 Web Push 的 HTTPS 浏览器；iOS 请先添加到主屏幕';
+}
+async function refreshPushStatus(){
+ const uid=me?.id,g=sessionGeneration;pushRegistered=false;refreshPushSetting();
+ if(!uid||!pushSupported()||Notification.permission!=='granted')return;
+ try{
+   const reg=await notificationWorker(),sub=await reg?.pushManager.getSubscription();
+   if(sub){const status=await api('/push/status','POST',{endpoint:sub.endpoint});if(me?.id===uid&&g===sessionGeneration)pushRegistered=status.registered}
+ }catch{}
+ refreshPushSetting();
+}
+function applicationKey(key){
+ const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4));
+ return Uint8Array.from(raw,c=>c.charCodeAt(0))
+}
+async function toggleBackgroundPush(){
+ if(!me||!pushSupported())throw Error('当前浏览器不支持后台推送，请使用 HTTPS 或已安装的主屏幕应用');
+ const b=$('background-push-settings');b.disabled=true;
+ try{
+   if(pushRegistered){
+     const reg=await notificationWorker(),sub=await reg?.pushManager.getSubscription();
+     if(sub){await api('/push/unsubscribe','POST',{endpoint:sub.endpoint});await sub.unsubscribe()}
+     pushRegistered=false;notice('后台推送已关闭；普通网页通知保持原设置');return;
+   }
+   // Request permission directly from the user gesture (required by Safari).
+   const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+   refreshNotificationSetting();
+   if(permission!=='granted')throw Error('请先允许浏览器通知');
+   const config=await api('/push/config');
+   if(!config.enabled)throw Error('服务器尚未配置 Web Push；普通网页通知仍可使用');
+   const reg=await notificationWorker();if(!reg)throw Error('后台服务无法启动');
+   const key=applicationKey(config.public_key);
+   let sub=await reg.pushManager.getSubscription();
+   if(sub&&sub.options.applicationServerKey){
+     const old=new Uint8Array(sub.options.applicationServerKey);
+     if(old.length!==key.length||old.some((x,i)=>x!==key[i])){await sub.unsubscribe();sub=null}
+   }
+   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+   const data=sub.toJSON();
+   try{await api('/push/subscribe','POST',{endpoint:data.endpoint,keys:data.keys})}
+   catch(e){if(e.status===409){await sub.unsubscribe();throw Error('旧订阅已解除，请再次点击启用后台推送')}throw e}
+   pushRegistered=true;notice('后台推送已启用，关闭邮件网页后仍可收到通知（取决于浏览器及网络）');
+ }finally{refreshPushSetting()}
+}
+function refreshInstallSetting(){
+ const installed=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
+ for(const id of ['install-app','login-install-app']){
+   const b=$(id);if(b){b.hidden=!!installed;b.textContent=installPrompt?'安装 Skyski 应用':'安装 Skyski 应用…'}
+ }
+}
+async function installApp(){
+ if(installPrompt){const prompt=installPrompt;installPrompt=null;await prompt.prompt();await prompt.userChoice;refreshInstallSetting();return}
+ notice('Chrome / Edge：浏览器菜单中选择安装应用；Safari：分享或文件菜单中选择添加到主屏幕/程序坞；其他浏览器请检查安装支持。');
+}
+if(typeof navigator!=='undefined'&&typeof document.querySelector==='function'){
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;refreshInstallSetting()});
+ window.addEventListener('appinstalled',()=>{installPrompt=null;refreshInstallSetting()});
+}
+function workerNotice(reg,item,uid){
+ const worker=reg.active;
+ if(!worker||typeof MessageChannel==='undefined')return Promise.resolve(false);
+ return new Promise(resolve=>{
+   const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(false)},5000);
+   channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.ok===true)};
+   try{worker.postMessage({kind:'mail-notice',uid,mid:item.message_id},[channel.port2])}
+   catch{clearTimeout(timer);channel.port1.close();resolve(false)}
+ });
+}
+
 function startEvents(){
- stopEvents();refreshNotificationSetting();if(!me||me.must_change_password)return;
- if(browserNoticeAvailable()&&Notification.permission==='granted')notificationWorker().catch(()=>{});
+ stopEvents();refreshNotificationSetting();refreshInstallSetting();if(!me||me.must_change_password)return;
+ if(window.isSecureContext&&'serviceWorker' in navigator)notificationWorker().catch(()=>{});
+ refreshPushStatus().catch(()=>{});
  if(typeof EventSource==='undefined'){api('/notifications/state').then(handleEvent).catch(()=>{});return}
  events=new EventSource('/api/events');
  events.addEventListener('change',e=>handleEvent(JSON.parse(e.data)));
@@ -429,7 +507,7 @@ $('verify-cancel').onclick=()=>{loginChallenge=null;$('login-code').value='';$('
 $('forced-password').onsubmit=async e=>{e.preventDefault();try{const n=checkedPassword($('forced-new'),$('forced-confirm'));await api('/security/password','POST',{current_password:$('forced-current').value,new_password:n});location.reload()}catch(e){notice(e.message)}};
 $('forced-cancel').onclick=async()=>{await api('/logout','POST',{});location.reload()};
 $('security-settings').onclick=()=>openSecurity().catch(e=>notice(e.message));
-$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){refreshNotificationSetting();loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
+$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));$('background-push-settings').onclick=()=>toggleBackgroundPush().catch(e=>notice(e.message));$('install-app').onclick=$('login-install-app').onclick=()=>installApp().catch(e=>notice(e.message));if(window.isSecureContext&&'serviceWorker' in navigator)notificationWorker().catch(()=>{});refreshInstallSetting();if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){refreshNotificationSetting();loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
 
 function priorityLabel(v){return ({low:'低',normal:'普通',high:'高'})[v]||v}
 function selectField(root,label,options,value){let el=field(root,label,'','select');for(let [k,n] of options){let o=E('option',n);o.value=k;el.append(o)}el.value=value;return el}
