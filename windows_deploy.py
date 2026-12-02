@@ -110,7 +110,7 @@ def running():
         return True
 
 
-def setup():
+def setup(password_stdin=False):
     if not ENV.exists():
         # Do not overwrite credentials on reinstall.
         with ENV.open('x', encoding='utf-8') as f:
@@ -123,8 +123,19 @@ def setup():
             if c.execute("SELECT 1 FROM users WHERE role='admin' AND active=1").fetchone():
                 print('Existing administrator retained.'); return
         name = input('Administrator username [admin]: ').strip() or 'admin'
-        password = getpass.getpass('Password (at least 12 characters): ')
-        if password != getpass.getpass('Confirm password: '):
+        if password_stdin:
+            if sys.stdin.isatty():
+                raise ValueError('--password-stdin requires redirected input.')
+            first, second = sys.stdin.readline(), sys.stdin.readline()
+            if not first or not second:
+                raise ValueError('Missing password or confirmation in redirected input.')
+            password, confirmation = first.rstrip('\r\n'), second.rstrip('\r\n')
+        else:
+            if not sys.stdin.isatty():
+                raise ValueError('Use an interactive console or explicitly supply --password-stdin.')
+            password = getpass.getpass('Password (at least 12 characters): ')
+            confirmation = getpass.getpass('Confirm password: ')
+        if password != confirmation:
             raise ValueError('Passwords differ. Run Install.cmd again.')
         with app.db() as c:
             app.add_user(c, name, password, 'admin')
@@ -188,9 +199,12 @@ def stop():
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument('command', choices=['setup','start','stop','status'])
-    p.add_argument('--no-browser', action='store_true'); args = p.parse_args()
+    p.add_argument('--no-browser', action='store_true')
+    p.add_argument('--password-stdin', action='store_true', help='Read password and confirmation from redirected stdin for setup only')
+    args = p.parse_args()
+    if args.password_stdin and args.command != 'setup': p.error('--password-stdin is only valid for setup')
     try:
-        if args.command == 'setup': setup()
+        if args.command == 'setup': setup(args.password_stdin)
         elif args.command == 'start': serve(not args.no_browser)
         elif args.command == 'stop': stop()
         else:
@@ -198,7 +212,7 @@ def main():
                 state = read_json(STATE)
                 print('Active: ' + str(state.get('status', 'initializing')) + ' ' + str(state.get('url', '')))
             else: print('Server is not running.')
-    except (ValueError, Busy, OSError) as e:
+    except (ValueError, Busy, OSError, EOFError) as e:
         print('Error: ' + str(e), file=sys.stderr); return 1
     return 0
 

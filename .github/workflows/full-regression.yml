@@ -4,6 +4,8 @@ on:
     branches: [develop]
     paths:
       - '.github/workflows/full-regression.yml'
+      - 'windows_deploy.py'
+      - 'tests/test_windows_deploy.py'
   workflow_dispatch:
 permissions:
   contents: read

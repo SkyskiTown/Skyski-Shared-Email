@@ -26,7 +26,9 @@ def project(tmp_path):
 
 def command(root, action, **kwargs):
     kwargs.setdefault('env',{**__import__('os').environ,'PYTHONIOENCODING':'utf-8'})
-    return subprocess.run([sys.executable, 'windows_deploy.py', action, '--no-browser'], cwd=root,
+    args = [sys.executable, 'windows_deploy.py', action, '--no-browser']
+    if action == 'setup' and 'input' in kwargs: args.append('--password-stdin')
+    return subprocess.run(args, cwd=root,
                           capture_output=True, text=True, encoding='utf-8', timeout=30, **kwargs)
 
 
@@ -48,7 +50,7 @@ def test_native_lifecycle(project):
                 if server.poll() is not None: pytest.fail(log.read_text(encoding='utf-8'))
                 if state.exists() and json.loads(state.read_text(encoding='utf-8')).get('status') == 'ready': break
                 time.sleep(.1)
-            else: pytest.fail(log.read_text())
+            else: pytest.fail(log.read_text(encoding='utf-8'))
             assert command(root, 'status').stdout.startswith('Active: ready')
             duplicate = command(root, 'start')
             assert duplicate.returncode != 0 and 'Another instance' in duplicate.stderr
@@ -72,3 +74,17 @@ def test_invalid_public_url(project):
     (root / '.env').write_text('PUBLIC_URL=http://192.168.1.2:8080\n')
     result = command(root, 'setup')
     assert result.returncode != 0 and 'HTTPS reverse proxy' in result.stderr
+
+
+def test_redirected_password_requires_explicit_opt_in(project):
+    root, _ = project
+    result = subprocess.run([sys.executable, 'windows_deploy.py', 'setup', '--no-browser'], cwd=root,
+                            input='\npassword-test-123\npassword-test-123\n', capture_output=True, text=True, timeout=15)
+    assert result.returncode != 0 and '--password-stdin' in result.stderr
+    result = command(root, 'setup', input='\npassword-test-123\nwrong-password-123\n')
+    assert result.returncode != 0 and 'Passwords differ' in result.stderr
+    result = command(root, 'setup', input='\npassword-test-123\n')
+    assert result.returncode != 0 and 'Missing password' in result.stderr
+    result = command(root, 'setup', input='\npassword-test-123\npassword-test-123\n')
+    assert result.returncode == 0, result.stderr
+    assert 'password-test-123' not in result.stdout + result.stderr
