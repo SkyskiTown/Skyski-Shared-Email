@@ -45,21 +45,23 @@ with tempfile.TemporaryDirectory() as data:
                 expect(page.get_by_role('dialog',name='账户安全')).to_be_visible()
             login(admin,'管理员',pw);login(agent,'协作者',pw)
             # Native browser permission, real service worker and OS notification API.
-            for page in (admin,agent):page.wait_for_function('lastEvent !== null && mailCursor !== null')
+            for page in (admin,agent):page.wait_for_function('()=>lastEvent !== null && mailCursor !== null')
             assert agent.evaluate("Notification.permission")=='granted'
             assert admin.evaluate("Notification.permission")!='granted'
             agent.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
             agent.get_by_role('button',name='浏览器通知：已允许',exact=True).click()
             agent.screenshot(path=str(OUT/'browser-notifications.png'))
             agent.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=false}')
-            agent.wait_for_function("navigator.serviceWorker.ready.then(r=>!!r.active)")
+            agent.wait_for_function("()=>navigator.serviceWorker.ready.then(r=>!!r.active)")
+            agent.wait_for_function("()=>!!navigator.serviceWorker.controller")
             m=EmailMessage();m['From']='sender@example.org';m['To']='team@example.org';m['Subject']='实时通知验证';m['Message-ID']='<notify@sample.org>';m.set_content('测试通知')
             mid=a.ingest('gmail','live-notice',m.as_bytes())
             for page in (admin,agent):
                 expect(page.get_by_role('button',name='实时通知验证',exact=True)).to_be_visible(timeout=7000)
             agent.wait_for_function("async mid=>{const r=await navigator.serviceWorker.ready;return (await r.getNotifications()).some(n=>n.data.mid===mid)}",arg=mid,timeout=10000)
+            agent.wait_for_function('()=>mailCursor === lastEvent.mail_latest')
             notices=agent.evaluate("async()=>{const r=await navigator.serviceWorker.ready;return (await r.getNotifications()).map(n=>({title:n.title,body:n.body,data:n.data,tag:n.tag}))}")
-            assert len(notices)==1 and notices[0]['data']['mid']==mid and notices[0]['title']=='Skyski 协作邮件中心'
+            assert len(notices)==1 and notices[0]['data']['mid']==mid and notices[0]['title']=='Skyski 协作邮件中心',notices
             assert '测试通知' not in notices[0]['body']
             assert admin.evaluate("async()=>{const r=await navigator.serviceWorker.getRegistration('/');return r?(await r.getNotifications()).length:0}")==0
             assert agent.locator('#notifications-toggle').count()==0
@@ -83,7 +85,7 @@ with tempfile.TemporaryDirectory() as data:
             context_id=page_cdp.send('Target.getTargetInfo')['targetInfo']['browserContextId']
             cdp=browser.new_browser_cdp_session()
             cdp.send('Browser.setPermission',{'permission':{'name':'notifications'},'setting':'denied','origin':base,'browserContextId':context_id})
-            admin.wait_for_function("Notification.permission === 'denied'",timeout=10000)
+            admin.wait_for_function("()=>Notification.permission === 'denied'",timeout=10000)
             assert agent.evaluate('Notification.permission')=='granted'
             assert admin.evaluate("navigator.permissions.query({name:'notifications'}).then(p=>p.state)")=='denied'
             admin.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')

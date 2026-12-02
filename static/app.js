@@ -357,7 +357,11 @@ async function displayMailNotification(item,uid,generation){
  const options={body:'收到一封新邮件，点击查看。',icon:'/static/skyski.png',tag:'skyski-mail-'+uid+'-'+item.message_id,data:{uid,mid:item.message_id}};
  const reg=await notificationWorker();
  if(!me||me.id!==uid||generation!==sessionGeneration||Notification.permission!=='granted')return false;
- if(reg){try{if(await workerNotice(reg,item,uid))return true}catch{/* Desktop fallback for browsers without persistent notification support. */}}
+ if(reg?.active){
+   // A missing acknowledgment does not mean the notification was not shown.
+   // Retry through the worker's deduplication path, not a second native API.
+   try{return await workerNotice(reg,item,uid)===true}catch{return false}
+ }
  try{
    const n=new Notification('Skyski 协作邮件中心',options);
    n.onclick=()=>{window.focus();if(me?.id===uid)openNotifiedMail(item.message_id).catch(e=>notice(e.message));n.close()};
@@ -484,7 +488,7 @@ function workerNotice(reg,item,uid){
  const worker=reg.active;
  if(!worker||typeof MessageChannel==='undefined')return Promise.resolve(false);
  return new Promise(resolve=>{
-   const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(false)},5000);
+   const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(false)},10000);
    channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.ok===true)};
    try{worker.postMessage({kind:'mail-notice',uid,mid:item.message_id},[channel.port2])}
    catch{clearTimeout(timer);channel.port1.close();resolve(false)}

@@ -26,8 +26,16 @@ async function forget(uid,mid){
  const db=await dedupDb();
  await new Promise((resolve,reject)=>{const tx=db.transaction('seen','readwrite');tx.objectStore('seen').delete(uid+':'+mid);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});db.close();
 }
-async function showMail(uid,mid){
- if(!validMail(uid,mid))return false;
+const pendingDeliveries=new Map();
+function showMail(uid,mid){
+ if(!validMail(uid,mid))return Promise.resolve(false);
+ const key=uid+':'+mid;
+ if(pendingDeliveries.has(key))return pendingDeliveries.get(key);
+ const delivery=deliverMail(uid,mid).finally(()=>pendingDeliveries.delete(key));
+ pendingDeliveries.set(key,delivery);
+ return delivery;
+}
+async function deliverMail(uid,mid){
  const tag='skyski-mail-'+uid+'-'+mid;
  let fresh=true;
  try{fresh=await claim(uid,mid)}catch{
@@ -36,6 +44,7 @@ async function showMail(uid,mid){
  }
  if(!fresh)return true;
  try{
+   if((await self.registration.getNotifications({tag})).length)return true;
    await self.registration.showNotification('Skyski 协作邮件中心',{body:'收到一封新邮件，点击查看。',icon:'/static/skyski.png',tag,data:{uid,mid},renotify:false});
    return true;
  }catch{await forget(uid,mid).catch(()=>{});return false}
