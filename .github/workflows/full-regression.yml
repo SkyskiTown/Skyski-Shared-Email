@@ -78,7 +78,7 @@ jobs:
       - name: Test packaged Windows launcher from clean extraction
         shell: pwsh
         run: |
-          Expand-Archive -LiteralPath packages/Skyski-Shared-Email-v0.9.4-Windows.zip -DestinationPath "$env:RUNNER_TEMP\Skyski test package"
+          Expand-Archive -LiteralPath packages/Skyski-Shared-Email-v0.9.5-Windows.zip -DestinationPath "$env:RUNNER_TEMP\Skyski test package"
           Set-Location "$env:RUNNER_TEMP\Skyski test package"
           python -m venv .venv
           .\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
@@ -100,6 +100,6 @@ jobs:
       - name: Build and run actual Linux Docker package
         run: |
           mkdir "$RUNNER_TEMP/skyski-docker"
-          unzip -q packages/Skyski-Shared-Email-v0.9.4-Linux-Docker.zip -d "$RUNNER_TEMP/skyski-docker"
+          unzip -q packages/Skyski-Shared-Email-v0.9.5-Linux-Docker.zip -d "$RUNNER_TEMP/skyski-docker"
           cd "$RUNNER_TEMP/skyski-docker"
           python tests/docker_live.py

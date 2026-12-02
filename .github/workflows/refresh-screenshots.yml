@@ -1,12 +1,8 @@
 name: Refresh actual application screenshots
 on:
-  push:
-    branches: [develop]
-    paths:
-      - '.github/workflows/refresh-screenshots.yml'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: skyski-screenshot-refresh
   cancel-in-progress: false
@@ -35,34 +31,7 @@ jobs:
           node --test tests/autosave.test.cjs
           rm -f docs/screenshots/*.png
           python scripts/refresh_screenshots.py
-      - name: Rebuild and validate both platform archives
-        run: |
-          git add docs README*.md README*.txt TEST-REPORT.txt
-          python scripts/build_packages.py
-          python - <<'PY'
-          from pathlib import Path
-          import zipfile
-          root=Path('.')
-          for p in sorted((root/'packages').glob('*.zip')):
-              with zipfile.ZipFile(p) as z:
-                  assert z.testzip() is None
-                  assert z.read('static/skyski.png')==(root/'static/skyski.png').read_bytes()
-                  assert z.read('static/style.css')==(root/'static/style.css').read_bytes()
-                  for f in (root/'docs').rglob('*.png'):
-                      assert z.read(f.as_posix())==f.read_bytes(),f
-                  assert len([n for n in z.namelist() if n.startswith('docs/screenshots/') and n.endswith('.png')])==24
-              print('PASS',p)
-          PY
-      - name: Commit screenshots and fast-forward main after successful verification
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git fetch origin main develop
-          test "$(git rev-parse origin/develop)" = "$GITHUB_SHA"
-          test "$(git rev-parse origin/main)" = "6c3f31eab9f28f3e7f85e34a22bd3caf73b68d7a"
-          git merge-base --is-ancestor origin/main HEAD
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs README*.md README*.txt TEST-REPORT.txt packages
-          git commit -m "Refresh all 24 actual screenshots and rebuild platform packages"
-          git push --atomic origin HEAD:refs/heads/develop HEAD:refs/heads/main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: current-screenshot-preview
+          path: docs/
