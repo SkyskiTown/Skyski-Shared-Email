@@ -1,5 +1,6 @@
 """Native launcher integration tests; on POSIX these do not execute CMD or msvcrt."""
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -88,3 +89,40 @@ def test_redirected_password_requires_explicit_opt_in(project):
     result = command(root, 'setup', input='\npassword-test-123\npassword-test-123\n')
     assert result.returncode == 0, result.stderr
     assert 'password-test-123' not in result.stdout + result.stderr
+
+
+def test_web_push_config_whitelist_and_backward_compatibility(project):
+    root, _ = project
+    config = root / '.env'
+    original = config.read_text(encoding='utf-8')
+    # Verify all shipped settings are recognized by the actual native launcher.
+    script = ("import json, os, windows_deploy as w; "
+              "w.load_config(); "
+              "print(json.dumps({k:os.environ.get(k) for k in "
+              "('WEB_PUSH_ENABLED','WEB_PUSH_CONTACT')}))")
+    def read_settings():
+        return subprocess.run([sys.executable, '-c', script], cwd=root, text=True,
+                              capture_output=True, encoding='utf-8', timeout=15,
+                              env={**os.environ, 'WEB_PUSH_ENABLED':'false',
+                                   'WEB_PUSH_CONTACT':'mailto:stale@example.org'})
+    r = read_settings()
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == {'WEB_PUSH_ENABLED':'true','WEB_PUSH_CONTACT':''}
+    custom = original.replace('WEB_PUSH_ENABLED=true','WEB_PUSH_ENABLED=false').replace(
+        'WEB_PUSH_CONTACT=','WEB_PUSH_CONTACT=mailto:admin@example.org')
+    config.write_text(custom, encoding='utf-8')
+    r = read_settings()
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == {'WEB_PUSH_ENABLED':'false','WEB_PUSH_CONTACT':'mailto:admin@example.org'}
+    # Upgrade without changing an existing v0.9.7 configuration.
+    legacy = '\n'.join(line for line in original.splitlines()
+                       if not line.startswith(('WEB_PUSH_ENABLED=','WEB_PUSH_CONTACT='))) + '\n'
+    config.write_text(legacy, encoding='utf-8')
+    r = read_settings()
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == {'WEB_PUSH_ENABLED':None,'WEB_PUSH_CONTACT':None}
+    # Do not weaken the allowlist or duplicate detection.
+    for invalid in ('WEB_PUSH_ENABLED=true\nWEB_PUSH_ENABLED=false\n','UNKNOWN_SETTING=1\n'):
+        config.write_text(legacy+invalid, encoding='utf-8')
+        r = read_settings()
+        assert r.returncode != 0 and 'Invalid or duplicate setting' in r.stderr

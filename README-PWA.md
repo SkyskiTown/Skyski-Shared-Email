@@ -21,3 +21,5 @@
 新增后端测试、实际 Chromium PWA 和 Service Worker 测试。CI 不接入真实厂商推送服务器，订阅及后台投递使用模拟服务或 DevTools 注入，原生通知调用使用实际浏览器；Chrome/Edge/Firefox/Safari 真正关闭网页后的外部服务投递、移动端安装及大陆网络可达性仍需设备联调。当前仅为 develop 开发版本，正式版仍为 v0.9.7。
 
 开发版依赖要求: pywebpush 2.5.x 要求 cryptography 至少 47.0.0, 本项目将加密库版本范围更新为 >=50.0.2,<51. Windows 应重新运行 Install.cmd 更新依赖, Docker 应重新构建. 升级时不需要重新生成现有 token.key 或 VAPID 密钥. 兼容性以本次完整回归结果为准.
+
+Windows 原生启动器已同步识别 WEB_PUSH_ENABLED 和 WEB_PUSH_CONTACT. 保留旧版 .env 亦可正常启动, 不需要覆盖原配置; 新增设置可按需手动填写. 新增配置读取及旧版配置兼容性测试.
