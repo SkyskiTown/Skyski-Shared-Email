@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory() as data:
     assert server.started
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox','--no-proxy-server']);page=browser.new_page(viewport={'width':1440,'height':900},device_scale_factor=1,locale='zh-CN',timezone_id='Asia/Shanghai');errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        if '--fallback' in sys.argv:
+            page.add_init_script("""const original=CSS.supports.bind(CSS); CSS.supports=(...args)=>args[0]==='field-sizing'&&args[1]==='content'?false:original(...args);""")
         base='http://localhost:8765'; mode='HTTP real server';client=None
         try:
             page.goto(base,timeout=5000);expect(page.locator('#username')).to_be_visible(timeout=2000)
@@ -63,6 +65,7 @@ with tempfile.TemporaryDirectory() as data:
         def fits(el):
             assert el.evaluate("(e)=>e.scrollHeight<=e.clientHeight+2 && getComputedStyle(e).overflowY==='hidden'")
         initial_body=height(body)
+        if '--fallback' in sys.argv:assert body.evaluate('(e)=>e.style.fieldSizing')=='fixed'
         long_body='\n'.join('第'+str(i)+'行：项目资料及进度更新。' for i in range(1,36))+'\n\n结尾'
         body.fill(long_body);assert height(body)>initial_body+400;fits(body)
         expect(page.locator('#detail [role=status]')).to_contain_text('已保存',timeout=10000)

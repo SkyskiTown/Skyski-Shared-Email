@@ -46,6 +46,8 @@ jobs:
             fi
             cat "full-regression/$script.log"
           done
+          if ! python tests/header_fields_live.py full-regression/body-fallback --fallback > full-regression/body-fallback.log 2>&1; then failed=1; fi
+          cat full-regression/body-fallback.log
           exit "$failed"
       - name: Build and validate distributions
         if: always()
