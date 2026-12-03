@@ -137,3 +137,11 @@ def test_web_push_config_whitelist_and_backward_compatibility(project):
         config.write_text(legacy+invalid, encoding='utf-8')
         r = read_settings()
         assert r.returncode != 0 and 'Invalid or duplicate setting' in r.stderr
+
+
+def test_console_mfa_config_whitelist(project):
+    root,port=project
+    key='local-test-gateway-secret-123456789012345'
+    (root/'.env').write_text('PUBLIC_URL=https://email.skyski.top\nINBOX_MFA_MODE=console\nSKYSKI_EMAIL_GATEWAY_KEY='+key+'\n',encoding='utf-8')
+    code="import windows_deploy as w, os; w.load_config(); assert os.environ['INBOX_MFA_MODE']=='console'; assert os.environ['SKYSKI_EMAIL_GATEWAY_KEY'].startswith('local-test-gateway-')"
+    subprocess.run([sys.executable,'-c',code],cwd=root,check=True)

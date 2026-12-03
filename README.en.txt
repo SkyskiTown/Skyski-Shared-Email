@@ -113,3 +113,5 @@ Browser notification settings
 
 
 Development branch: optional Web Push and PWA; see README-PWA.txt. Live delivery remains unverified.
+
+Console MFA: set PUBLIC_URL=https://email.skyski.top, INBOX_MFA_MODE=console and the separate SKYSKI_EMAIL_GATEWAY_KEY shared with the protected Nginx email upstream. Restart; the mail password remains required and local TOTP is disabled. Keep upstream ports private; local mode restores original TOTP. Verify OAuth, Web Push, SSE and uploads in the real deployment.
