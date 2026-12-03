@@ -113,3 +113,7 @@ Message and template body fields automatically grow and shrink, preserve explici
 
 
 Development branch: optional standards-based Web Push and installable PWA, with SSE fallback, no offline mail cache, encrypted subscriptions, bounded retries and revocation. See README-PWA.md / README-PWA.txt. Actual browser-vendor delivery remains unverified.
+
+## Skyski Console MFA delegation
+
+Default `INBOX_MFA_MODE=local` preserves existing email TOTP. After configuring the protected Console reverse proxy, set `PUBLIC_URL=https://email.skyski.top`, `INBOX_MFA_MODE=console`, and a separate `SKYSKI_EMAIL_GATEWAY_KEY` (32+ URL-safe characters) in the email `.env`; use the identical key when rendering Console Nginx. Restart email and safely reload Nginx. Every HTTP request requires the gateway proof; email usernames, passwords and roles remain mandatory. Local TOTP APIs and controls are disabled in this mode. Existing secrets and recovery codes are retained for rollback to local mode. Keep upstream ports private and use loopback or an isolated trusted network. Verify real OAuth, Web Push, SSE and uploads before production use.

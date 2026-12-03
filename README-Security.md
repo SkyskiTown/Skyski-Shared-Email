@@ -42,3 +42,7 @@
 
 
 开发分支新增可选 Web Push 后台通知及 PWA 安装支持, 正式版 v0.9.7 暂不包含此功能. 详见 [Web Push 与 PWA 使用说明](README-PWA.md).
+
+## Skyski Console 统一二步验证
+
+默认 `INBOX_MFA_MODE=local` 保留原有邮件中心二步验证。完成 Console 受保护反向代理部署后, 在邮件中心 `.env` 设置 `PUBLIC_URL=https://email.skyski.top`、`INBOX_MFA_MODE=console` 和独立的 `SKYSKI_EMAIL_GATEWAY_KEY` (至少 32 个 URL 安全字符), 并在 Console 的 Nginx 配置生成环境使用同一密钥。不要复用 Console 内部代理密钥。重启邮件中心并安全重载 Nginx。该模式在所有 HTTP 请求检查代理专用凭证; 仅允许经过 Console 鉴权的代理访问, 保留邮件中心自身账号密码及角色。账户安全页面不再提供本地 TOTP 设置, 相关 API 拒绝请求; 已有 TOTP 密钥和恢复码保留, 将模式恢复为 local 并重启可重新启用原验证。防火墙仍禁止公网直连原服务端口, 上游仅使用回环或可信隔离网络。不要把密钥提交至仓库或记录到访问日志。接入后须实际验证 OAuth 回调、Web Push、SSE 和附件上传, 不为恢复这些功能而公开整个后台。

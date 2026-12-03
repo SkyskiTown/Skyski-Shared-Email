@@ -271,8 +271,8 @@ function showUsers(force=false){
 function showAccount(u){
  const d=$('detail');readLayout('users:'+u.id);
  const panel=E('section','','user-management');d.replaceChildren(backButton(),panel);
- panel.append(E('h2',u.name),E('p',roleText(u.role)+' · '+(u.active?'启用':'停用')+' · '+(u.totp_enabled?'已启用二步验证':'未启用二步验证')),E('p',u.must_change_password?'下次登录必须修改临时密码。':'原邮件、草稿、操作记录及历史负责人均保留。','muted'));
- if(u.id===me.id){panel.append(E('p','自己的账户请通过“账户安全”修改密码或管理二步验证。'),button('账户安全',()=>openSecurity()));return}
+ panel.append(E('h2',u.name),E('p',roleText(u.role)+' · '+(u.active?'启用':'停用')+' · '+(u.mfa_mode==='console'?'二步验证由 Skyski Console 管理':u.totp_enabled?'已启用二步验证':'未启用二步验证')),E('p',u.must_change_password?'下次登录必须修改临时密码。':'原邮件、草稿、操作记录及历史负责人均保留。','muted'));
+ if(u.id===me.id){panel.append(E('p',u.mfa_mode==='console'?'自己的账户请通过“账户安全”修改密码。二步验证由 Console 管理。':'自己的账户请通过“账户安全”修改密码或管理二步验证。'),button('账户安全',()=>openSecurity()));return}
  const reauth=passwordField(panel,'管理员当前密码');
  const state=button(u.active?'停用账户':'重新启用账户',async()=>{
    if(!reauth.value)throw Error('请输入管理员当前密码');
@@ -284,7 +284,7 @@ function showAccount(u){
  const p=passwordField(panel,'新临时密码','new-password'),q=passwordField(panel,'再次输入临时密码','new-password');
  const reset=button('重置密码',async()=>{
    const value=checkedPassword(p,q);if(!reauth.value)throw Error('请输入管理员当前密码');
-   if(!confirm('确认重置？已有会话将失效，用户下次登录须修改临时密码，原二步验证保持启用。'))return;
+   if(!confirm(u.mfa_mode==='console'?'确认重置？已有邮件会话将失效，下次登录须修改临时密码。Console 二步验证不受影响。':'确认重置？已有会话将失效，用户下次登录须修改临时密码，原二步验证保持启用。'))return;
    reset.disabled=true;try{await api('/admin/users/'+u.id+'/password','POST',{current_password:reauth.value,new_password:value});notice('密码已重置，请通过安全渠道告知用户临时密码');const rows=await api('/admin/users');await loadList();showAccount(rows.find(x=>x.id===u.id))}finally{resetFields(reauth,p,q);reset.disabled=false}
  },'primary');
  panel.append(reset);
@@ -303,7 +303,7 @@ async function openSecurity(){
  const state=await api('/me');const d=secureDialog('账户安全');
  d.append(E('h2','账户安全'),E('h3','修改密码'));
  const current=passwordField(d,'当前密码'),next=passwordField(d,'新密码','new-password'),again=passwordField(d,'确认新密码','new-password');
- const change=button('修改密码',async()=>{const value=checkedPassword(next,again);change.disabled=true;try{await api('/security/password','POST',{current_password:current.value,new_password:value});location.reload()}finally{resetFields(current,next,again);change.disabled=false}},'primary');d.append(change,E('hr'),E('h3','二步验证（TOTP）'),E('p',state.totp_enabled?'已启用。登录时需使用动态验证码或一次性恢复码。':'未启用。使用身份验证器应用生成六位动态验证码，额外保护账户。'));
+ const change=button('修改密码',async()=>{const value=checkedPassword(next,again);change.disabled=true;try{await api('/security/password','POST',{current_password:current.value,new_password:value});location.reload()}finally{resetFields(current,next,again);change.disabled=false}},'primary');d.append(change,E('hr'));if(state.mfa_mode==='console'){d.append(E('h3','二步验证'),E('p','由 Skyski Console 统一管理。邮件中心只要求自身账号和密码，无须重复输入动态验证码。'),button('关闭',()=>d.close()));return}d.append(E('h3','二步验证（TOTP）'),E('p',state.totp_enabled?'已启用。登录时需使用动态验证码或一次性恢复码。':'未启用。使用身份验证器应用生成六位动态验证码，额外保护账户。'));
  const auth=passwordField(d,'二步验证操作所需当前密码'),area=E('section','','factor-panel');d.append(area);
  if(!state.totp_enabled){
    const begin=button('开始设置二步验证',async()=>{

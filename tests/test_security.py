@@ -180,3 +180,49 @@ def test_native_mail_feed_is_account_scoped_and_excludes_other_events(env):
     assert TestClient(a.app).get('/api/notifications/new-mail',params={'after':0,'through':latest}).status_code==401
     assert admin.get('/notification-worker.js').headers['content-type'].startswith('application/javascript')
     assert admin.get('/notification-worker.js').headers['service-worker-allowed']=='/'
+
+
+def test_console_mfa_configuration():
+    key='local-email-gateway-test-secret-123456789'
+    assert a.mfa_config('local','','http://localhost:8080')==('local','')
+    assert a.mfa_config('console',key,'https://email.skyski.top')==('console',key)
+    for mode,k,url in [('console','','https://email.skyski.top'),('console',key,'http://localhost:8080'),('unknown',key,'https://email.skyski.top')]:
+        with pytest.raises(ValueError):a.mfa_config(mode,k,url)
+
+def test_console_mfa_requires_gateway_and_password_retains_local_totp(env,monkeypatch):
+    admin,agent,_,_=env
+    step=60000000;monkeypatch.setattr(sec,'totp_step',lambda:step)
+    key=post(agent,'/api/security/totp/start',{'current_password':PW}).json()['secret']
+    assert post(agent,'/api/security/totp/confirm',{'current_password':PW,'code':sec.totp(key,step)}).status_code==200
+    identity=uid(agent)
+    with a.db() as c:
+        original=c.execute('SELECT totp_secret FROM users WHERE id=?',(identity,)).fetchone()[0]
+    with TestClient(a.app) as legacy:
+        challenge=signin(legacy,'agent-one').json()['challenge']
+    proof='local-email-gateway-test-secret-123456789'
+    monkeypatch.setattr(a,'MFA_MODE','console');monkeypatch.setattr(a,'EMAIL_GATEWAY_KEY',proof)
+    with TestClient(a.app) as direct:
+        for path in ('/','/static/index.html','/api/me','/notification-worker.js'):
+            assert direct.get(path).status_code==403
+        assert signin(direct,'agent-one').status_code==403
+        assert direct.post('/api/login',json={'name':'agent-one','password':PW},headers={**H,'X-Skyski-Email-Gateway':'forged'}).status_code==403
+    with TestClient(a.app,headers={'X-Skyski-Email-Gateway':proof}) as proxied:
+        assert proxied.get('/').status_code==200
+        assert proxied.get('/api/me').status_code==401
+        assert signin(proxied,'agent-one','wrong-password').status_code==401
+        assert post(proxied,'/api/login/verify',{'challenge':challenge,'code':sec.totp(key,step+1)}).status_code==403
+        result=signin(proxied,'agent-one')
+        assert result.status_code==200 and result.json()['ok'] and not result.json().get('requires_totp')
+        info=proxied.get('/api/me').json()
+        assert info['id']==identity and info['mfa_mode']=='console' and not info['totp_enabled']
+        for endpoint in ('start','confirm','disable','recovery'):
+            assert post(proxied,'/api/security/totp/'+endpoint,{'current_password':PW,'code':'123456'}).status_code==403
+        assert proxied.get('/api/admin/users').status_code==403
+        assert proxied.get('/api/me',headers={'X-Skyski-Email-Gateway':'wrong'}).status_code==403
+    with TestClient(a.app,headers={'X-Skyski-Email-Gateway':proof}) as owner:
+        assert signin(owner,'root-admin').status_code==200
+        assert all(r['mfa_mode']=='console' and not r['totp_enabled'] for r in owner.get('/api/admin/users').json())
+    with a.db() as c:assert c.execute('SELECT totp_secret FROM users WHERE id=?',(identity,)).fetchone()[0]==original
+    monkeypatch.setattr(a,'MFA_MODE','local')
+    with TestClient(a.app) as restored:
+        assert signin(restored,'agent-one').json()['requires_totp']

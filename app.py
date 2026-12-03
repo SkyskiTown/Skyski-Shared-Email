@@ -24,6 +24,12 @@ import web_push as push
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 pc.configure(DATA)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
+def mfa_config(mode,key,public):
+    if mode not in ('local','console'):raise ValueError('INBOX_MFA_MODE must be local or console')
+    if mode=='console' and (not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',key) or not public.startswith('https://')):
+        raise ValueError('Console MFA requires HTTPS PUBLIC_URL and a separate SKYSKI_EMAIL_GATEWAY_KEY (32+ URL-safe characters)')
+    return mode,key
+MFA_MODE,EMAIL_GATEWAY_KEY=mfa_config(os.getenv('INBOX_MFA_MODE','local'),os.getenv('SKYSKI_EMAIL_GATEWAY_KEY',''),PUBLIC)
 KEY=DATA/'token.key'
 try:
     fd=os.open(KEY,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -139,6 +145,11 @@ app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 @app.middleware('http')
 async def guard(req,call_next):
+    if MFA_MODE=='console':
+        # The trusted reverse proxy overwrites this header only on authorized upstream traffic.
+        supplied=req.headers.getlist('x-skyski-email-gateway')
+        if len(supplied)!=1 or not hmac.compare_digest(supplied[0].encode(),EMAIL_GATEWAY_KEY.encode()):
+            return Response('Console gateway authorization required',status_code=403,headers={'Cache-Control':'no-store'})
     if req.method not in ('GET','HEAD','OPTIONS') and (req.headers.get('X-Inbox-Request')!='1' or (req.headers.get('origin') and req.headers['origin']!=PUBLIC)):
         return Response('Invalid request origin',status_code=403)
     resp=await call_next(req); resp.headers['Cache-Control']='no-store'; resp.headers['X-Content-Type-Options']='nosniff'; resp.headers['Referrer-Policy']='no-referrer'; resp.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"; return resp
@@ -172,7 +183,7 @@ def logout(req:Request,resp:Response,u=Depends(user)):
         sid=digest(req.cookies['sid']);c.execute('DELETE FROM push_subscriptions WHERE session_id=? AND user_id=?',(sid,u['id']));c.execute('DELETE FROM sessions WHERE token=?',(sid,));audit(c,u,None,'logout')
     resp.delete_cookie('sid'); return {'ok':True}
 @app.get('/api/me')
-def me(u=Depends(user)):return {**{k:u[k] for k in ('id','name','role')},'must_change_password':bool(u['must_change_password']),'totp_enabled':bool(u['totp_secret'])}
+def me(u=Depends(user)):return {**{k:u[k] for k in ('id','name','role')},'must_change_password':bool(u['must_change_password']),'totp_enabled':MFA_MODE=='local' and bool(u['totp_secret']),'mfa_mode':MFA_MODE}
 @app.get('/api/users')
 def users(u=Depends(user)):
     with db() as c:return [dict(r) for r in c.execute('SELECT id,name,role FROM users WHERE active=1 ORDER BY name')]

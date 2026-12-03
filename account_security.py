@@ -62,7 +62,7 @@ def login(a,name,password,resp):
         salt=u['password'].split(':')[0] if u else '0'*32
         valid=hmac.compare_digest(a.pw(password,salt),u['password'] if u else 'invalid')
         if not valid:raise HTTPException(401,'用户名或密码错误')
-        if u['totp_secret']:
+        if a.MFA_MODE=='local' and u['totp_secret']:
             token=secrets.token_urlsafe(32);now=time.time()
             c.execute('DELETE FROM login_challenges WHERE expires<? OR user_id=?',(now,u['id']))
             c.execute('INSERT INTO login_challenges(token,user_id,expires) VALUES(?,?,?)',(digest(token),u['id'],now+300))
@@ -147,8 +147,11 @@ def notification_snapshot(c,uid):
     return {'latest':latest,'unread':unread,'revision':rev,'mail_latest':mail_latest}
 def install(a):
     app=a.app
+    def require_local_mfa():
+        if a.MFA_MODE!='local':raise HTTPException(403,'二步验证由 Skyski Console 统一管理')
     @app.post('/api/login/verify')
     def verify(v:Verify,resp:Response):
+        require_local_mfa()
         result=None
         with a.db() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -167,7 +170,7 @@ def install(a):
         return result
     @app.get('/api/admin/users')
     def admin_users(u=Depends(a.admin)):
-        with a.db() as c:return [dict(r) for r in c.execute('SELECT id,name,role,active,must_change_password,totp_secret IS NOT NULL AS totp_enabled FROM users ORDER BY name')]
+        with a.db() as c:return [{**dict(r),'totp_enabled':a.MFA_MODE=='local' and bool(r['totp_enabled']),'mfa_mode':a.MFA_MODE} for r in c.execute('SELECT id,name,role,active,must_change_password,totp_secret IS NOT NULL AS totp_enabled FROM users ORDER BY name')]
     @app.post('/api/admin/users/{uid}/state')
     def change_state(uid:int,v:State,u=Depends(a.admin)):
         limited(('reauth',u['id']))
@@ -206,6 +209,7 @@ def install(a):
         resp.delete_cookie('sid');return {'ok':True}
     @app.post('/api/security/totp/start')
     def begin(v:Reauth,u=Depends(a.user)):
+        require_local_mfa()
         limited(('reauth',u['id']))
         with a.db() as c:
             c.execute('BEGIN IMMEDIATE');row=reauth(c,a,u['id'],v.current_password,expected=u['password'])
@@ -216,6 +220,7 @@ def install(a):
         return {'secret':secret,'uri':uri}
     @app.post('/api/security/totp/confirm')
     def confirm(v:Factor,req:Request,u=Depends(a.user)):
+        require_local_mfa()
         limited(('reauth',u['id']))
         with a.db() as c:
             c.execute('BEGIN IMMEDIATE');row=reauth(c,a,u['id'],v.current_password,expected=u['password'])
@@ -231,6 +236,7 @@ def install(a):
         return {'recovery_codes':codes}
     @app.post('/api/security/totp/disable')
     def disable(v:Factor,resp:Response,u=Depends(a.user)):
+        require_local_mfa()
         limited(('reauth',u['id']))
         with a.db() as c:
             c.execute('BEGIN IMMEDIATE');row=reauth(c,a,u['id'],v.current_password,expected=u['password'])
@@ -241,6 +247,7 @@ def install(a):
         resp.delete_cookie('sid');return {'ok':True}
     @app.post('/api/security/totp/recovery')
     def recovery(v:Factor,u=Depends(a.user)):
+        require_local_mfa()
         limited(('reauth',u['id']))
         with a.db() as c:
             c.execute('BEGIN IMMEDIATE');row=reauth(c,a,u['id'],v.current_password,expected=u['password'])
