@@ -188,7 +188,7 @@ v0.9.5 新增收件人地址色块、暗黑模式、定时切换及自定义外�
 ![浏览器通知权限设置](docs/screenshots/browser-notifications.png)
 
 
-开发分支新增可选 Web Push 后台通知及 PWA 安装支持, 正式版 v0.9.7 暂不包含此功能. 详见 [Web Push 与 PWA 使用说明](README-PWA.md).
+开发分支新增可选 Web Push 后台通知及 PWA 安装支持 (通过浏览器自身的安装入口, 不在网页内另设按钮), 正式版 v0.9.7 暂不包含此功能. 详见 [Web Push 与 PWA 使用说明](README-PWA.md).
 
 ## Skyski Console 统一二步验证
 

@@ -119,6 +119,10 @@ def main():
                 assert mail_status(page,'/api/push/config')['data']['enabled'] is True
                 page.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
                 expect(page.locator('#background-push-settings')).to_be_visible()
+                expect(page.locator('#browser-notification-settings')).to_be_visible()
+                expect(page.locator('#login-install-app, #install-app')).to_have_count(0)
+                assert page.evaluate("()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))")
+                expect(page.locator('link[rel=manifest]')).to_have_attribute('href','/manifest.webmanifest')
                 page.screenshot(path=str(out/'03-mail-pwa-settings.png'))
                 # PWA offline shell must never display cached mailbox data.
                 ctx.set_offline(True)
@@ -154,7 +158,7 @@ def main():
                 with mail.db() as c:assert c.execute('SELECT count(*) FROM users').fetchone()[0]==2
                 assert not errors,errors
                 ctx.close();owner.close();browser.close()
-            print('PASS: actual Console and Shared Email over HTTPS/Nginx, browser SSO, explicit mapping, forged headers, local login denied, account switch, disable/enable/delete, logout, PWA worker and offline shell; remote mail/push excluded',flush=True)
+            print('PASS: actual Console and Shared Email over HTTPS/Nginx, browser SSO, explicit mapping, forged headers, local login denied, account switch, disable/enable/delete, logout, PWA native installation event, no custom installation buttons, worker and offline shell; remote mail/push excluded',flush=True)
         finally:
             if proc is not None:proc.terminate();proc.wait(timeout=10)
             mail.STOP.set()

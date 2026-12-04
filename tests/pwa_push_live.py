@@ -37,7 +37,12 @@ with tempfile.TemporaryDirectory() as data:
             point=ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
             sub={'endpoint':'https://fcm.googleapis.com/fcm/send/ci-test','keys':{'p256dh':push.b64(point),'auth':push.b64(os.urandom(16))}}
             ctx.add_init_script("""(()=>{const data="""+json.dumps(sub)+""";const key='ci-push-subscription';const create=()=>({endpoint:data.endpoint,options:{applicationServerKey:null},toJSON:()=>data,unsubscribe:async()=>{localStorage.removeItem(key);return true}});PushManager.prototype.getSubscription=async function(){return localStorage.getItem(key)?create():null};PushManager.prototype.subscribe=async function(opts){localStorage.setItem(key,'1');return create()}})()""")
-            page.goto(base);expect(page.locator('#login-install-app')).to_be_visible()
+            page.goto(base);expect(page.locator('#loginform')).to_be_visible()
+            # Check event cancellation, not actual OS/browser-chrome prompt display.
+            expect(page.locator('#login-install-app, #install-app')).to_have_count(0)
+            assert page.evaluate("()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))")
+            expect(page.locator('link[rel=manifest]')).to_have_attribute('href','/manifest.webmanifest')
+            page.screenshot(path=str(OUT/'pwa-login-native-install.png'))
             manifest=page.evaluate("fetch('/manifest.webmanifest').then(r=>r.json())")
             assert manifest['display']=='standalone' and len(manifest['icons'])==3
             page.wait_for_function("()=>navigator.serviceWorker.ready.then(r=>!!r.active)")
@@ -46,6 +51,11 @@ with tempfile.TemporaryDirectory() as data:
             page.wait_for_function('()=>lastEvent !== null && mailCursor !== null')
             page.wait_for_function('()=>!!navigator.serviceWorker.controller')
             page.locator('.account-menu summary').evaluate('(e)=>{e.parentElement.open=true}')
+            expect(page.locator('#browser-notification-settings')).to_be_visible()
+            expect(page.locator('#background-push-settings')).to_be_visible()
+            expect(page.locator('#login-install-app, #install-app')).to_have_count(0)
+            assert page.evaluate("()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))")
+            expect(page.locator('link[rel=manifest]')).to_have_attribute('href','/manifest.webmanifest')
             page.get_by_role('button',name='启用后台推送',exact=True).click()
             expect(page.get_by_role('button',name='关闭后台推送',exact=True)).to_be_visible()
             page.screenshot(path=str(OUT/'pwa-push-settings.png'))
@@ -91,7 +101,7 @@ with tempfile.TemporaryDirectory() as data:
             ctx.set_offline(False);page.goto(base)
             expect(page.locator('#compose')).to_be_visible()
             assert not errors,errors
-            print('PASS: actual Chromium PWA manifest, service worker, native notification, simulated remote subscription and push event, deduplication, unsubscribe, offline shell and reconnection',flush=True)
+            print('PASS: actual Chromium PWA manifest, native installation event not canceled, no custom installation buttons, service worker, native notification, simulated remote subscription and push event, deduplication, unsubscribe, offline shell and reconnection',flush=True)
             browser.close()
     finally:
         server.should_exit=True;t.join(timeout=5)

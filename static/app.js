@@ -422,7 +422,7 @@ if(typeof navigator!=='undefined'&&typeof document.querySelector==='function'){
 }
 
 // Background Web Push is independent of ordinary in-page notifications.
-let pushRegistered=false,installPrompt=null;
+let pushRegistered=false;
 function pushSupported(){return browserNoticeAvailable()&&'serviceWorker' in navigator&&'PushManager' in window}
 function refreshPushSetting(){
  const b=$('background-push-settings');if(!b)return;
@@ -472,20 +472,6 @@ async function toggleBackgroundPush(){
    pushRegistered=true;notice('后台推送已启用，关闭邮件网页后仍可收到通知（取决于浏览器及网络）');
  }finally{refreshPushSetting()}
 }
-function refreshInstallSetting(){
- const installed=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
- for(const id of ['install-app','login-install-app']){
-   const b=$(id);if(b){b.hidden=!!installed;b.textContent=installPrompt?'安装 Skyski 应用':'安装 Skyski 应用…'}
- }
-}
-async function installApp(){
- if(installPrompt){const prompt=installPrompt;installPrompt=null;await prompt.prompt();await prompt.userChoice;refreshInstallSetting();return}
- notice('Chrome / Edge：浏览器菜单中选择安装应用；Safari：分享或文件菜单中选择添加到主屏幕/程序坞；其他浏览器请检查安装支持。');
-}
-if(typeof navigator!=='undefined'&&typeof document.querySelector==='function'){
- window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;refreshInstallSetting()});
- window.addEventListener('appinstalled',()=>{installPrompt=null;refreshInstallSetting()});
-}
 function workerNotice(reg,item,uid){
  const worker=reg.active;
  if(!worker||typeof MessageChannel==='undefined')return Promise.resolve(false);
@@ -498,7 +484,7 @@ function workerNotice(reg,item,uid){
 }
 
 function startEvents(){
- stopEvents();refreshNotificationSetting();refreshInstallSetting();if(!me||me.must_change_password)return;
+ stopEvents();refreshNotificationSetting();if(!me||me.must_change_password)return;
  if(window.isSecureContext&&'serviceWorker' in navigator)notificationWorker().catch(()=>{});
  refreshPushStatus().catch(()=>{});
  if(typeof EventSource==='undefined'){api('/notifications/state').then(handleEvent).catch(()=>{});return}
@@ -513,7 +499,7 @@ $('verify-cancel').onclick=()=>{loginChallenge=null;$('login-code').value='';$('
 $('forced-password').onsubmit=async e=>{e.preventDefault();try{const n=checkedPassword($('forced-new'),$('forced-confirm'));await api('/security/password','POST',{current_password:$('forced-current').value,new_password:n});location.reload()}catch(e){notice(e.message)}};
 $('forced-cancel').onclick=async()=>{await api('/logout','POST',{});location.reload()};
 $('security-settings').onclick=()=>openSecurity().catch(e=>notice(e.message));
-$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));$('background-push-settings').onclick=()=>toggleBackgroundPush().catch(e=>notice(e.message));$('install-app').onclick=$('login-install-app').onclick=()=>installApp().catch(e=>notice(e.message));if(window.isSecureContext&&'serviceWorker' in navigator)notificationWorker().catch(()=>{});refreshInstallSetting();if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});if(authMode.mode==='sso')location.assign(authMode.console_url);else location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){refreshNotificationSetting();loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
+$('browser-notification-settings').onclick=()=>requestBrowserNotifications().catch(e=>notice(e.message));$('background-push-settings').onclick=()=>toggleBackgroundPush().catch(e=>notice(e.message));if(window.isSecureContext&&'serviceWorker' in navigator)notificationWorker().catch(()=>{});if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d?.kind==='open-mail'&&me?.id===d.uid)openNotifiedMail(d.mid).catch(err=>notice(err.message))});$('logout').onclick=async()=>{try{if(!await leaveEditor())return;await api('/logout','POST',{});if(authMode.mode==='sso')location.assign(authMode.console_url);else location.reload()}catch(e){notice(e.message)}};$('compose').onclick=()=>editor().catch(e=>notice(e.message));$('refresh').onclick=()=>loadList().catch(e=>notice(e.message));$('sync').onclick=async()=>{try{await api('/sync','POST',{});notice('同步已启动，稍后自动更新')}catch(e){notice(e.message)}};$('searchform').onsubmit=async e=>{e.preventDefault();try{if(!mailModes.includes(mode))await switchTo('all');if(mailModes.includes(mode)){layout?.list(true);await loadList()}}catch(err){notice(err.message)}};setInterval(()=>{if(me&&!me.must_change_password){refreshNotificationSetting();loadAccounts().catch(e=>{if(e.status===401)endSession()});if(!events||events.readyState!==1)api('/notifications/state').then(handleEvent).catch(()=>{});else if(lastEvent)processMailEvents(lastEvent);if(!['users','rules','policy'].includes(mode))loadList().catch(()=>{})}},12000);boot().catch(e=>notice(e.message));
 
 function priorityLabel(v){return ({low:'低',normal:'普通',high:'高'})[v]||v}
 function selectField(root,label,options,value){let el=field(root,label,'','select');for(let [k,n] of options){let o=E('option',n);o.value=k;el.append(o)}el.value=value;return el}

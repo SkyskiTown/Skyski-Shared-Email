@@ -97,7 +97,7 @@ Windows Server 2022 的 Python 3.12, 3.13 各通过 25 项源码及 3 项解压�
 本说明适用于 v0.9.7. 完整自动化回归: 64 项 Python 测试, 11 项 JavaScript 测试, 8 个真实 Chromium 浏览器场景 (包含旧版正文测量回退)及 4 个跨平台任务均通过. Windows Server 2022 Python 3.12/3.13 各通过 25 项源码测试及 3 项解压包启动器测试; Linux Docker 实际构建, 初始化, 登录, 非 root 运行, LibreOffice 及重建后草稿保留均通过. Gmail/Outlook OAuth, 收发及 AI 使用模拟接口; 未连接真实邮箱或 AI 服务, 未进行真实 Windows 桌面系统通知弹窗验证, Windows 10/11 单独实测或生产安全审计. 详见 TEST-REPORT.txt.
 
 
-开发分支新增可选 Web Push 后台通知及 PWA 安装支持, 正式版 v0.9.7 暂不包含此功能. 详见 README-PWA.txt.
+开发分支新增可选 Web Push 后台通知及 PWA 安装支持 (通过浏览器自身的安装入口, 不在网页内另设按钮), 正式版 v0.9.7 暂不包含此功能. 详见 README-PWA.txt.
 
 Skyski Console 接管二步验证: 完成受保护代理配置后, 在邮件中心 .env 设置 PUBLIC_URL=https://email.skyski.top, INBOX_MFA_MODE=console, SKYSKI_EMAIL_GATEWAY_KEY=独立随机密钥 (至少 32 个 URL 安全字符), 与 Nginx 邮件专用密钥一致. 重启后仍须输入邮件中心账号密码, 本地 TOTP 设置停用. 不开放原端口. 默认 local 保留原验证, 恢复 local 并重启可回退, 原 TOTP 数据不删除. 实际 OAuth、Web Push、SSE 和附件上传须联调验证.
 

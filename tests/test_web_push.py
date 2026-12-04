@@ -45,7 +45,13 @@ def test_manifest_and_logo(env):
         r=c.get(item['src']);size=int(item['sizes'].split('x')[0]);im=Image.open(io.BytesIO(r.content));assert im.size==(size,size)
     assert Image.open(io.BytesIO(c.get('/pwa-icon/180.png').content)).size==(180,180)
     assert c.get('/pwa-icon/no.png').status_code==404
-    assert 'manifest.webmanifest' in c.get('/').text
+    html=c.get('/').text
+    assert 'manifest.webmanifest' in html
+    assert 'apple-touch-icon' in html
+    assert 'id="install-app"' not in html and 'id="login-install-app"' not in html
+    assert 'id="browser-notification-settings"' in html and 'id="background-push-settings"' in html
+    script=(Path(__file__).resolve().parents[1]/'static/app.js').read_text(encoding='utf-8')
+    assert all(name not in script for name in ('beforeinstallprompt','installPrompt','refreshInstallSetting','login-install-app'))
     assert c.get('/notification-worker.js').headers['service-worker-allowed']=='/'
 def test_endpoint_allowlist_and_config(env,monkeypatch):
     _,agent,_=env

@@ -131,4 +131,4 @@ textarea.mail-body-field{display:block;box-sizing:border-box;width:100%;min-heig
 #security-settings,#browser-notification-settings{width:100%}.security-dialog{max-width:640px}.security-dialog button,.user-management button{margin:4px 8px 4px 0}.security-dialog .recovery-codes{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;max-height:220px}.user-management{max-width:760px}.factor-panel{margin:12px 0}.security-dialog input{max-width:100%}
 @media(max-width:700px){#who{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 
-#background-push-settings,#install-app{width:100%}#login-install-app{margin-top:12px}
+#background-push-settings{width:100%}
