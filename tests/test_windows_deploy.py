@@ -1,5 +1,6 @@
 """Native launcher integration tests; on POSIX these do not execute CMD or msvcrt."""
 import json
+import contextlib
 import os
 from pathlib import Path
 import shutil
@@ -66,13 +67,20 @@ def test_native_lifecycle(project):
             # Keep a genuine SSE connection open during shutdown. The service must
             # close it gracefully instead of waiting for the 60-second drain limit.
             event_req=urllib.request.Request(base+'/api/events',headers={'Cookie':sid})
-            with urllib.request.urlopen(event_req,timeout=5) as stream:
-                assert b'event: change' in stream.readline()
+            with contextlib.ExitStack() as streams:
+                # Exercise multiple real idle streams and an abruptly closed peer.
+                abandoned=urllib.request.urlopen(event_req,timeout=5)
+                try:assert b'event: change' in abandoned.readline()
+                finally:abandoned.close()
+                for _ in range(3):
+                    stream=streams.enter_context(urllib.request.urlopen(event_req,timeout=5))
+                    assert b'event: change' in stream.readline()
                 started=time.monotonic()
                 result=command(root, 'stop')
                 assert result.returncode == 0, result.stdout+result.stderr+log.read_text(encoding='utf-8')
                 assert time.monotonic()-started<25, 'Idle SSE prevented prompt shutdown: '+log.read_text(encoding='utf-8')
             assert server.wait(timeout=10) == 0
+            assert 'timeout graceful shutdown exceeded' not in log.read_text(encoding='utf-8')
             assert 'not running' in command(root, 'status').stdout
             assert not state.exists()
             assert (root/'data'/'token.key').read_bytes() == key
@@ -145,3 +153,24 @@ def test_console_mfa_config_whitelist(project):
     (root/'.env').write_text('PUBLIC_URL=https://email.skyski.top\nINBOX_MFA_MODE=console\nSKYSKI_EMAIL_GATEWAY_KEY='+key+'\n',encoding='utf-8')
     code="import windows_deploy as w, os; w.load_config(); assert os.environ['INBOX_MFA_MODE']=='console'; assert os.environ['SKYSKI_EMAIL_GATEWAY_KEY'].startswith('local-test-gateway-')"
     subprocess.run([sys.executable,'-c',code],cwd=root,check=True)
+
+
+def test_native_server_event_loop(project):
+    root,_=project
+    script = """
+import asyncio, os
+import windows_deploy as w
+class Probe:
+    async def serve(self):
+        assert os.name == 'nt'
+        assert isinstance(asyncio.get_running_loop(), asyncio.SelectorEventLoop)
+        self.called = True
+    def run(self):
+        assert os.name != 'nt'
+        self.called = True
+p = Probe()
+w.run_native_server(p)
+assert p.called
+"""
+    result=subprocess.run([sys.executable,'-c',script],cwd=root,capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stdout+result.stderr

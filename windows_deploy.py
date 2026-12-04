@@ -1,5 +1,6 @@
 """Single-process native deployment launcher; also testable on POSIX."""
 import argparse
+import asyncio
 import contextlib
 import getpass
 import json
@@ -150,6 +151,18 @@ def setup(password_stdin=False):
         print('Administrator created.')
 
 
+def run_native_server(server):
+    # A single native Windows worker needs neither subprocess transports nor IOCP.
+    # Use an explicit selector loop, rather than a process-wide deprecated policy.
+    # Proactor socket-reset callbacks can leave an idle connection in Uvicorn's
+    # drain set after its ASGI task has finished (WinError 10054).
+    if os.name=='nt':
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+            runner.run(server.serve())
+    else:
+        server.run()
+
+
 def serve(open_browser):
     public, port = load_config()
     with instance_lock():
@@ -161,7 +174,12 @@ def serve(open_browser):
                 raise ValueError('No administrator. Run Install.cmd first.')
         token = secrets.token_hex(24)
         STOP.unlink(missing_ok=True)
-        server = uvicorn.Server(uvicorn.Config(app.app, host='127.0.0.1', port=port, workers=1,
+        class NativeServer(uvicorn.Server):
+            async def shutdown(self, sockets=None):
+                # Also stop notification producers before draining on Ctrl+C.
+                app.STOP.set()
+                await super().shutdown(sockets=sockets)
+        server = NativeServer(uvicorn.Config(app.app, host='127.0.0.1', port=port, workers=1,
                                                 timeout_graceful_shutdown=60))
         finished = threading.Event()
         write_json(STATE, {'token': token, 'pid': os.getpid(), 'url': public, 'status': 'starting'})
@@ -188,7 +206,7 @@ def serve(open_browser):
         thread = threading.Thread(target=monitor, daemon=True)
         thread.start()
         try:
-            server.run()
+            run_native_server(server)
             if not server.started:
                 raise ValueError('Server did not start. Check the console and port settings.')
         finally:

@@ -100,3 +100,5 @@ Windows Server 2022 的 Python 3.12, 3.13 各通过 25 项源码及 3 项解压�
 开发分支新增可选 Web Push 后台通知及 PWA 安装支持, 正式版 v0.9.7 暂不包含此功能. 详见 README-PWA.txt.
 
 Skyski Console 接管二步验证: 完成受保护代理配置后, 在邮件中心 .env 设置 PUBLIC_URL=https://email.skyski.top, INBOX_MFA_MODE=console, SKYSKI_EMAIL_GATEWAY_KEY=独立随机密钥 (至少 32 个 URL 安全字符), 与 Nginx 邮件专用密钥一致. 重启后仍须输入邮件中心账号密码, 本地 TOTP 设置停用. 不开放原端口. 默认 local 保留原验证, 恢复 local 并重启可回退, 原 TOTP 数据不删除. 实际 OAuth、Web Push、SSE 和附件上传须联调验证.
+
+Windows 原生启动器在 Python 3.12/3.13 上使用显式 Selector 网络事件循环, 以规避 Proactor 在连接重置时可能出现的停止超时. Stop.cmd 与 Ctrl+C 会先通知实时通知流及后台工作线程停止, 再由 Uvicorn 正常处理尚未完成的请求. 仍保留原有正常关闭时限, 不强制结束邮件发送操作. 回归测试保持空闲 SSE 下停止耗时少于 25 秒的要求, 并覆盖多个 SSE 连接及客户端断开. 修复后的实际结果以本次提交的 Actions 为准.
