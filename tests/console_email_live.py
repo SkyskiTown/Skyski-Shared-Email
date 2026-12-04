@@ -74,7 +74,7 @@ def main():
         os.environ.update(DATA_DIR=str(d/'email'),PUBLIC_URL=E,INBOX_MFA_MODE='sso',
             SKYSKI_EMAIL_GATEWAY_KEY=proof,SKYSKI_SSO_BINDINGS=json.dumps({users['owner01']['subject']:1,users['user01']['subject']:2}),
             AI_MODE='off',WEB_PUSH_ENABLED='true',WEB_PUSH_CONTACT='mailto:ci@example.invalid',
-            GMAIL_CLIENT_ID='',GMAIL_CLIENT_SECRET='',OUTLOOK_CLIENT_ID='',OUTLOOK_CLIENT_SECRET='')
+            GMAIL_CLIENT_ID='ci-gmail-id',GMAIL_CLIENT_SECRET='ci-gmail-secret',OUTLOOK_CLIENT_ID='ci-outlook-id',OUTLOOK_CLIENT_SECRET='ci-outlook-secret')
         import app as mail
         import web_push
         web_push.worker=lambda app:None # No external push transport in CI.
@@ -111,6 +111,10 @@ def main():
                 check_workspace(page,2,'agent')
                 assert mail_status(page,'/api/login',{'name':'邮件管理员','password':PW})['status']==403
                 assert mail_status(page,'/api/admin/users')['status']==403
+                for provider in ('gmail','outlook'):
+                    assert mail_status(page,'/oauth/'+provider+'/start')['status']==403
+                    assert mail_status(page,'/oauth/'+provider+'/callback?state=forged&code=forged')['status']==403
+                assert all('token' not in str(value) and 'ci-gmail-secret' not in str(value) and 'ci-outlook-secret' not in str(value) for value in mail_status(page,'/api/accounts')['data'].values())
                 assert mail_status(page,'/api/me',headers={'X-Skyski-Subject':users['owner01']['subject'],'X-Skyski-Email-Gateway':'forged'})['data']['id']==2
                 page.screenshot(path=str(out/'02-mail-member-sso.png'))
                 manifest=mail_status(page,'/manifest.webmanifest')
@@ -139,6 +143,10 @@ def main():
                 op.wait_for_url(E+'/');check_workspace(op,1,'admin')
                 op.screenshot(path=str(out/'05-mail-owner-sso.png'))
                 assert mail_status(op,'/api/users',{'name':'new-user','password':PW,'role':'agent'})['status']==403
+                # Manual redirect mode ensures no request to a real OAuth provider.
+                for provider in ('gmail','outlook'):
+                    assert op.evaluate("async p=>(await fetch('/oauth/'+p+'/start',{redirect:'manual'})).type",provider)=='opaqueredirect'
+                with mail.db() as c:assert c.execute('SELECT count(*) FROM oauth WHERE user_id=1 AND session_id IS NOT NULL').fetchone()[0]==2
                 op.goto(C);expect(op.locator('#admin')).to_be_visible()
                 console_action(op,users['user01']['id'],'disable')
                 page.goto(E);assert page.url.startswith(C+'/enter?state=')

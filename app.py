@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
 import requests
-from mailcore import parse, compose, PROVIDERS, config, Client
+from mailcore import parse, compose, PROVIDERS, FIXED_MAILBOXES, config, Client
 from recipient_addresses import recipient_addresses
 import workflow, automation_rules as ar, outgoing_files as of, sys
 import attachment_preview as preview
@@ -74,6 +74,16 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts REAL, user_id INTEGE
 CREATE TABLE IF NOT EXISTS outgoing(id INTEGER PRIMARY KEY, request_id TEXT UNIQUE, message_id INTEGER, user_id INTEGER, provider TEXT, recipient TEXT, subject TEXT, body TEXT, mid TEXT, status TEXT, error TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
 ''')
+        # Never automatically choose an owner or delete historical data on upgrade.
+        if c.execute("SELECT count(*) FROM users WHERE role='admin'").fetchone()[0]>1:
+            raise RuntimeError('Multiple administrators: stop and resolve the sole-owner migration with a trusted server operator')
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_mail_owner ON users(role) WHERE role='admin'")
+        for row in c.execute('SELECT provider,address FROM accounts'):
+            if not fixed_mailbox(row['provider'],row['address']):
+                raise RuntimeError('Unexpected stored mailbox: stop and migrate the database without exposing or deleting existing mail')
+        if 'session_id' not in {r[1] for r in c.execute('PRAGMA table_info(oauth)')}:
+            c.execute('ALTER TABLE oauth ADD COLUMN session_id TEXT')
+            c.execute('DELETE FROM oauth')
         if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
         security.schema(c)
         push.schema(c)
@@ -122,11 +132,15 @@ def ingest(provider,remote_id,raw):
             else:workflow.enqueue(c,mid,p['fp'])
         return mid
 
+def fixed_mailbox(p,addr):
+    return p in FIXED_MAILBOXES and isinstance(addr,str) and addr.casefold()==FIXED_MAILBOXES[p]
 def save_token(p,t):
-    with db() as c: c.execute('UPDATE accounts SET token=? WHERE provider=?',(FERNET.encrypt(json.dumps(t).encode()),p))
+    with db() as c:
+        if p not in FIXED_MAILBOXES or c.execute('UPDATE accounts SET token=? WHERE provider=? AND lower(address)=?',(FERNET.encrypt(json.dumps(t).encode()),p,FIXED_MAILBOXES[p])).rowcount!=1:
+            raise ValueError('邮箱未授权或不符合固定邮箱限制')
 def client(p):
     with db() as c: a=c.execute('SELECT * FROM accounts WHERE provider=?',(p,)).fetchone()
-    if not a: raise ValueError('邮箱尚未授权')
+    if not a or not fixed_mailbox(p,a['address']): raise ValueError('邮箱未授权或不符合固定邮箱限制')
     return Client(p,json.loads(FERNET.decrypt(a['token'])),lambda t:save_token(p,t)),a['address']
 def sync(p):
     if not LOCKS[p].acquire(blocking=False): return
@@ -234,6 +248,7 @@ def users(u=Depends(user)):
 class NewUser(Login):role:str='agent'
 @app.post('/api/users')
 def create_user(v:NewUser,u=Depends(admin)):
+    if v.role not in ('agent','supervisor'):raise HTTPException(403,'只能创建普通协作账户，邮箱所有者唯一')
     try:
         with db() as c: add_user(c,v.name,v.password,v.role); audit(c,u,None,'user_create',v.name)
     except (ValueError,sqlite3.IntegrityError) as e: raise HTTPException(400,'用户名已存在或输入不符合要求')
@@ -241,34 +256,47 @@ def create_user(v:NewUser,u=Depends(admin)):
 @app.get('/api/accounts')
 def accounts(u=Depends(user)):
     with db() as c: a={r['provider']:r['address'] for r in c.execute('SELECT provider,address FROM accounts')}
-    return {p:{'address':a.get(p),'configured':bool(config(p)['client_id'] and config(p)['client_secret']),**STATUS[p]} for p in PROVIDERS}
+    return {p:{'address':FIXED_MAILBOXES[p] if fixed_mailbox(p,a.get(p)) else None,'configured':bool(config(p)['client_id'] and config(p)['client_secret']),**STATUS[p]} for p in PROVIDERS}
+def oauth_owner_session(c,req,u):
+    sid=digest(req.cookies.get('sid',''))
+    row=c.execute("SELECT u.id FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND u.role='admin' AND u.active=1 AND s.token=? AND s.expires>?",(u['id'],sid,time.time())).fetchone()
+    if not row:raise HTTPException(403,'邮箱所有者会话已经失效')
+    binding=c.execute('SELECT subject FROM sso_sessions WHERE token=?',(sid,)).fetchone()
+    if (MFA_MODE=='sso' and (not binding or binding[0]!=req.state.sso_subject or req.state.sso_uid!=u['id'])) or (MFA_MODE!='sso' and binding):
+        raise HTTPException(403,'邮箱所有者身份已经变化')
+    return sid
 @app.get('/oauth/{p}/start')
-def oauth_start(p:str,u=Depends(admin)):
+def oauth_start(p:str,req:Request,u=Depends(admin)):
     if p not in PROVIDERS or not all(config(p).values()): raise HTTPException(400,'请先配置OAuth应用')
     state=secrets.token_urlsafe(32)
-    with db() as c: c.execute('DELETE FROM oauth WHERE expires<?',(time.time(),)); c.execute('INSERT INTO oauth VALUES(?,?,?,?)',(state,u['id'],p,time.time()+600))
-    params=dict(client_id=config(p)['client_id'],redirect_uri=PUBLIC+'/oauth/'+p+'/callback',response_type='code',scope=PROVIDERS[p]['scope'],state=state,prompt='consent')
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');sid=oauth_owner_session(c,req,u)
+        c.execute('DELETE FROM oauth WHERE expires<?',(time.time(),)); c.execute('INSERT INTO oauth(state,user_id,provider,expires,session_id) VALUES(?,?,?,?,?)',(state,u['id'],p,time.time()+600,sid))
+    params=dict(client_id=config(p)['client_id'],redirect_uri=PUBLIC+'/oauth/'+p+'/callback',response_type='code',scope=PROVIDERS[p]['scope'],state=state,prompt='consent',login_hint=FIXED_MAILBOXES[p])
     if p=='gmail':params['access_type']='offline'
     return RedirectResponse(PROVIDERS[p]['auth']+'?'+urlencode(params))
 @app.get('/oauth/{p}/callback')
-def oauth_callback(p:str,state:str='',code:str='',u=Depends(admin)):
+def oauth_callback(p:str,req:Request,state:str='',code:str='',u=Depends(admin)):
     if p not in PROVIDERS or not code:raise HTTPException(400,'授权未完成')
     with db() as c:
-        c.execute('BEGIN IMMEDIATE'); r=c.execute('SELECT * FROM oauth WHERE state=? AND user_id=? AND provider=? AND expires>?',(state,u['id'],p,time.time())).fetchone()
+        c.execute('BEGIN IMMEDIATE');sid=oauth_owner_session(c,req,u)
+        r=c.execute('SELECT * FROM oauth WHERE state=? AND user_id=? AND provider=? AND expires>? AND session_id=?',(state,u['id'],p,time.time(),sid)).fetchone()
         if not r:raise HTTPException(400,'授权状态无效')
         c.execute('DELETE FROM oauth WHERE state=?',(state,))
     with LOCKS[p]:
         try:
-            r=requests.post(PROVIDERS[p]['token'],data={**config(p),'grant_type':'authorization_code','code':code,'redirect_uri':PUBLIC+'/oauth/'+p+'/callback'},timeout=25)
-            if not r.ok:raise ValueError()
+            r=requests.post(PROVIDERS[p]['token'],data={**config(p),'grant_type':'authorization_code','code':code,'redirect_uri':PUBLIC+'/oauth/'+p+'/callback'},timeout=25,allow_redirects=False)
+            if not 200<=r.status_code<300:raise ValueError()
             t=r.json(); t['expires_at']=time.time()+t.get('expires_in',3600)
-            if not t.get('refresh_token'):raise ValueError()
+            if not t.get('refresh_token') or not t.get('access_token'):raise ValueError()
             addr=Client(p,t,lambda _:None).identity()
         except Exception:raise HTTPException(502,'授权或邮箱身份验证失败')
+        if not fixed_mailbox(p,addr):raise HTTPException(403,'只能授权此服务的固定 Skyski 邮箱')
         with db() as c:
+            c.execute('BEGIN IMMEDIATE');oauth_owner_session(c,req,u)
             old=c.execute('SELECT address FROM accounts WHERE provider=?',(p,)).fetchone()
-            if old and old[0].lower()!=addr.lower():raise HTTPException(409,'不允许直接更换已绑定邮箱，请使用独立数据库')
-            c.execute('INSERT INTO accounts VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET token=excluded.token',(p,addr,FERNET.encrypt(json.dumps(t).encode()))); audit(c,u,None,'account_authorize',p)
+            if old and not fixed_mailbox(p,old[0]):raise HTTPException(409,'现有邮箱不符合固定邮箱限制，请联系服务器所有者')
+            c.execute('INSERT INTO accounts VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET address=excluded.address,token=excluded.token',(p,FIXED_MAILBOXES[p],FERNET.encrypt(json.dumps(t).encode()))); audit(c,u,None,'account_authorize',p)
     threading.Thread(target=sync,args=(p,),daemon=True).start(); return RedirectResponse('/')
 @app.post('/api/sync')
 def trigger_sync(u=Depends(user)):

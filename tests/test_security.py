@@ -277,3 +277,28 @@ def test_sso_only_bound_account_without_second_password(env,monkeypatch):
     with TestClient(a.app,base_url=a.PUBLIC) as cl:
         assert cl.get('/api/me',headers={'Cookie':'sid='+sid}).status_code==401
         assert post(cl,'/api/sso',{}).status_code==404
+
+
+def test_sole_mailbox_owner(env):
+    import sqlite3
+    admin,agent,_,supervisor=env
+    for cl in (admin,agent,supervisor):
+        assert post(cl,'/api/users',{'name':'extra-admin','password':PW,'role':'admin'}).status_code==403
+    with pytest.raises(sqlite3.IntegrityError):
+        with a.db() as c:a.add_user(c,'extra-admin',PW,'admin')
+    with pytest.raises(sqlite3.IntegrityError):
+        with a.db() as c:c.execute("UPDATE users SET role='admin' WHERE name='agent-one'")
+    with a.db() as c:assert c.execute("SELECT count(*) FROM users WHERE role='admin'").fetchone()[0]==1
+
+def test_legacy_wrong_mailbox_fails_closed(env):
+    import json
+    assert a.FIXED_MAILBOXES=={'gmail':'skyskitown@gmail.com','outlook':'skyskitown@outlook.com'}
+    assert a.fixed_mailbox('gmail','SKYSKITOWN@GMAIL.COM')
+    assert not a.fixed_mailbox('gmail','skyskitown@outlook.com')
+    assert not a.fixed_mailbox('other','skyskitown@gmail.com')
+    token=a.FERNET.encrypt(json.dumps({'access_token':'dummy','refresh_token':'dummy'}).encode())
+    with a.db() as c:c.execute('INSERT INTO accounts VALUES(?,?,?)',('gmail','wrong@example.org',token))
+    with pytest.raises(ValueError):a.client('gmail')
+    with pytest.raises(ValueError):a.save_token('gmail',{'access_token':'new'})
+    with pytest.raises(RuntimeError,match='Unexpected stored mailbox'):a.init()
+    with a.db() as c:assert c.execute('SELECT address,token FROM accounts').fetchone()[:]==('wrong@example.org',token)

@@ -265,7 +265,7 @@ function showUsers(force=false){
  const d=$('detail');if(!force&&d.querySelector('.user-management'))return;
  readLayout('users:new');const panel=E('section','','user-management');
  d.replaceChildren(backButton(),panel);if(me.mfa_mode==='sso'){panel.append(E('h2','用户管理'),E('p','登录账户由 Console 统一管理；邮件中心保留业务角色及历史记录。'),button('清理附件预览缓存',async()=>{if(confirm('清理服务器上的预览缓存？原始附件不会被删除。')){await api('/preview-cache/clear','POST',{});notice('预览缓存已清理')}}));return}panel.append(E('h2','创建用户'));
- const n=field(panel,'用户名'),p=passwordField(panel,'密码（至少12字符）','new-password'),role=selectField(panel,'角色',[['agent','处理人员'],['supervisor','主管'],['admin','管理员']],'agent');
+ const n=field(panel,'用户名'),p=passwordField(panel,'密码（至少12字符）','new-password'),role=selectField(panel,'角色',[['agent','处理人员'],['supervisor','主管']],'agent');
  panel.append(button('创建',async()=>{await api('/users','POST',{name:n.value,password:p.value,role:role.value});resetFields(n,p);notice('已创建');await loadList()},'primary'),
  button('清理附件预览缓存',async()=>{if(confirm('清理服务器上的预览缓存？原始附件不会被删除。')){await api('/preview-cache/clear','POST',{});notice('预览缓存已清理')}}));
 }

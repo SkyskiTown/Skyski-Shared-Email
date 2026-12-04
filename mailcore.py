@@ -65,6 +65,7 @@ def compose(sender,to,subject,body,parent=None,attachments=(),stationery=""):
         m.add_attachment(data,maintype=main,subtype=sub,filename=name)
     return m.as_bytes(),str(m['Message-ID'])
 
+FIXED_MAILBOXES={'gmail':'skyskitown@gmail.com','outlook':'skyskitown@outlook.com'}
 PROVIDERS={
 'gmail':dict(auth='https://accounts.google.com/o/oauth2/v2/auth',token='https://oauth2.googleapis.com/token',scope='https://www.googleapis.com/auth/gmail.modify',base='https://gmail.googleapis.com/gmail/v1/users/me'),
 'outlook':dict(auth='https://login.microsoftonline.com/common/oauth2/v2.0/authorize',token='https://login.microsoftonline.com/common/oauth2/v2.0/token',scope='offline_access Mail.ReadWrite Mail.Send User.Read',base='https://graph.microsoft.com/v1.0/me')}
@@ -74,7 +75,7 @@ class ProviderError(Exception): pass
 class Client:
     def __init__(self,p,token,save): self.p=p; self.token=token; self.save=save; self.info=PROVIDERS[p]
     def refresh(self):
-        cfg=config(self.p); r=requests.post(self.info['token'],data={**cfg,'grant_type':'refresh_token','refresh_token':self.token['refresh_token']},timeout=25)
+        cfg=config(self.p); r=requests.post(self.info['token'],data={**cfg,'grant_type':'refresh_token','refresh_token':self.token['refresh_token']},timeout=25,allow_redirects=False)
         if not 200 <= r.status_code < 300: raise ProviderError(f'{self.p} token HTTP {r.status_code}')
         new=r.json(); self.token={**self.token,**new,'expires_at':time.time()+new.get('expires_in',3600)}; self.save(self.token)
     def call(self,method,path,**kwargs):
