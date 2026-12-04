@@ -4,11 +4,13 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from console import LABEL
 
-def render(domain,key,certificate,certificate_key,services,console_port=8090,listen='443 ssl',email_gateway_key=''):
+def render(domain,key,certificate,certificate_key,services,console_port=8090,listen='443 ssl',email_gateway_key='',foxel_gateway_key='',foxel_gateway_host=''):
     if not all(LABEL.fullmatch(x) for x in domain.split('.')) or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',key) or not 1<=console_port<=65535:raise ValueError('Invalid domain, key or port')
     for path in (certificate,certificate_key):
         if not re.fullmatch(r'/[A-Za-z0-9_./-]+',path):raise ValueError('Use an absolute safe Linux certificate path')
     if email_gateway_key and (not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',email_gateway_key) or email_gateway_key==key or 'email.'+domain not in services):raise ValueError('Email gateway requires a separate secret and configured email host')
+    if foxel_gateway_key or foxel_gateway_host:
+        if not foxel_gateway_key or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',foxel_gateway_key) or foxel_gateway_key in (key,email_gateway_key) or not foxel_gateway_host or foxel_gateway_host=='email.'+domain or foxel_gateway_host not in services:raise ValueError('Foxel gateway requires an explicit separate host and secret')
     central='console.'+domain
     hosts=[]
     for host,upstream in services.items():
@@ -54,7 +56,8 @@ map $http_cookie $skyski_app_cookie {
 '''
     for host,upstream in hosts:
         email_proof=email_gateway_key if host=='email.'+domain else ''
-        subject_header='$skyski_subject' if email_proof else ''
+        foxel_proof=foxel_gateway_key if host==foxel_gateway_host else ''
+        subject_header='$skyski_subject' if email_proof or foxel_proof else ''
         out+=f'''server {{
     {tls}
     server_name {host};
@@ -89,6 +92,8 @@ map $http_cookie $skyski_app_cookie {
         proxy_set_header X-Skyski-Request "";
         proxy_set_header X-Skyski-Email-Gateway "{email_proof}";
         proxy_hide_header X-Skyski-Email-Gateway;
+        proxy_set_header X-Skyski-Foxel-Gateway "{foxel_proof}";
+        proxy_hide_header X-Skyski-Foxel-Gateway;
         proxy_set_header X-Skyski-Subject "{subject_header}";
         proxy_hide_header X-Skyski-Subject;
         proxy_set_header X-Forwarded-User "";
@@ -106,7 +111,7 @@ map $http_cookie $skyski_app_cookie {
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--services',required=True,help='JSON file mapping explicit host to private IPv4:port');p.add_argument('--cert',required=True);p.add_argument('--cert-key',required=True);p.add_argument('--output',required=True);p.add_argument('--console-port',type=int,default=8090);args=p.parse_args()
-    text=render(os.getenv('CONSOLE_DOMAIN','skyski.top'),os.environ.get('CONSOLE_PROXY_KEY',''),args.cert,args.cert_key,json.loads(Path(args.services).read_text()),args.console_port,email_gateway_key=os.getenv('SKYSKI_EMAIL_GATEWAY_KEY',''))
+    text=render(os.getenv('CONSOLE_DOMAIN','skyski.top'),os.environ.get('CONSOLE_PROXY_KEY',''),args.cert,args.cert_key,json.loads(Path(args.services).read_text()),args.console_port,email_gateway_key=os.getenv('SKYSKI_EMAIL_GATEWAY_KEY',''),foxel_gateway_key=os.getenv('SKYSKI_FOXEL_GATEWAY_KEY',''),foxel_gateway_host=os.getenv('SKYSKI_FOXEL_GATEWAY_HOST',''))
     path=Path(args.output)
     # Refuse overwrite so an active configuration cannot be silently replaced.
     fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)

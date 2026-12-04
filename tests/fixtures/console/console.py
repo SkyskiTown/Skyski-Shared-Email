@@ -152,7 +152,7 @@ def create_app(store):
         if host!=store.host and not store.valid_service(host):return Response(status_code=403)
         service_path=req.url.path in ('/_skyski/start','/_skyski/callback','/internal/check')
         if (host==store.host)==service_path:return Response(status_code=404)
-        if req.method not in ('GET','HEAD') and (req.headers.get('origin')!='https://'+host or req.headers.get('x-skyski-request')!='1'):return Response(status_code=403)
+        if req.method not in ('GET','HEAD') and not (host==store.host and req.method=='POST' and req.url.path=='/oidc/token') and (req.headers.get('origin')!='https://'+host or req.headers.get('x-skyski-request')!='1'):return Response(status_code=403)
         resp=await call_next(req)
         resp.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
         return resp
@@ -367,6 +367,8 @@ def create_app(store):
             else:c.execute('DELETE FROM grants WHERE uid=? AND host=?',(uid,host));c.execute('DELETE FROM service_sessions WHERE host=? AND sid IN (SELECT id FROM sessions WHERE uid=?)',(host,uid))
             store.audit(c,u['id'],'grant' if v.allowed else 'revoke',str(uid)+' '+host)
         return {'ok':True}
+    from oidc_provider import mount as mount_oidc
+    mount_oidc(app,store,ROOT,CENTRAL)
     return app
 
 def from_env():return Store(os.getenv('CONSOLE_DATA_DIR','data'),os.getenv('CONSOLE_DOMAIN','skyski.top'),os.environ.get('CONSOLE_PROXY_KEY',''))
