@@ -197,3 +197,5 @@ v0.9.5 新增收件人地址色块、暗黑模式、定时切换及自定义外�
 ## Console 完整单点登录（开发版）
 
 在 Console 最新身份标识代理部署完成后，可设置 INBOX_MFA_MODE=sso、PUBLIC_URL=https://email.skyski.top、独立 SKYSKI_EMAIL_GATEWAY_KEY 及 SKYSKI_SSO_BINDINGS JSON（例如 {"<Console 用户的43字符身份标识>":1}，1 为已存在的邮件中心用户 ID）。绑定必须一对一；不要根据相同用户名自动匹配。原邮件账号与业务角色保留。切换后邮件中心自动建立本地业务会话，禁用手动登录、密码、二步验证及本地账号修改接口。每个请求均检查受信代理凭证和身份标识，不能以另一用户的旧 Cookie 冒用身份。独立的邮件账户自动新建和角色同步尚未实现；需要先创建并确认本地账户及绑定。返回管理中心可在 Console 执行全局退出。已打开的长连接不能保证立即终止，生产 OAuth、推送与附件等尚须联合测试。可切回 local 恢复原登录，旧 SSO 会话不能作为本地密码登录会话。
+
+联合测试: tests/console_email_live.py 使用两套真实程序、Nginx HTTPS 和 Chromium, 固定 Console 提交 58768a185f53a7e310e8c1f88298038b720d1e09 并核对文件哈希. 快照仅用于测试, 不纳入安装包; Console 更新后须同步刷新快照. 不使用生产账户、真实收发邮件或远程推送服务.

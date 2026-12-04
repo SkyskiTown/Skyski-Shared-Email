@@ -7,6 +7,8 @@ for platform in ('Windows','Linux-Docker'):
     with zipfile.ZipFile(path) as z:
         names=set(z.namelist())
         assert z.testzip() is None
+        assert not any(n.startswith('tests/fixtures/console/') for n in names)
+        assert 'tests/console_email_live.py' not in names
         assert '.env' not in names and not any(n.startswith('data/') for n in names)
         for n in ('app.py','account_security.py','web_push.py','workflow.py','recipient_addresses.py','static/app.js','static/notification-worker.js','static/preferences.js','static/style.css','static/index.html','static/skyski.png','README-Requirements.md','README-Appearance.md','README-Security.md'):
             assert z.read(n)==(root/n).read_bytes(), n
