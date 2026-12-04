@@ -226,3 +226,54 @@ def test_console_mfa_requires_gateway_and_password_retains_local_totp(env,monkey
     monkeypatch.setattr(a,'MFA_MODE','local')
     with TestClient(a.app) as restored:
         assert signin(restored,'agent-one').json()['requires_totp']
+
+
+def test_sso_binding_config_validation():
+    one='a'*43;two='b'*43
+    assert a.parse_sso_bindings('{"'+one+'":1,"'+two+'":2}')=={one:1,two:2}
+    for raw in ['{}','[]','{"short":1}','{"'+one+'":true}','{"'+one+'":1,"'+two+'":1}','{"'+one+'":1,"'+one+'":2}']:
+        with pytest.raises(ValueError):a.parse_sso_bindings(raw)
+
+def test_sso_only_bound_account_without_second_password(env,monkeypatch):
+    admin,agent,other,_=env
+    aid=uid(admin);uid1=uid(agent);uid2=uid(other)
+    old=agent.cookies.get('sid')
+    one='a'*43;two='b'*43;owner='c'*43;proof='local-test-gateway-key-123456789012345'
+    monkeypatch.setattr(a,'MFA_MODE','sso');monkeypatch.setattr(a,'EMAIL_GATEWAY_KEY',proof)
+    monkeypatch.setattr(a,'SSO_BINDINGS',{one:uid1,two:uid2,owner:aid})
+    monkeypatch.setattr(a,'PUBLIC','https://email.skyski.top');monkeypatch.setattr(a,'SECURE',True)
+    with a.db() as c:c.execute('UPDATE users SET must_change_password=1 WHERE id=?',(uid1,))
+    H1={'X-Skyski-Email-Gateway':proof,'X-Skyski-Subject':one}
+    H2={'X-Skyski-Email-Gateway':proof,'X-Skyski-Subject':two}
+    with TestClient(a.app,base_url=a.PUBLIC,headers=H1) as cl:
+        assert cl.get('/api/auth-mode').json()=={'mode':'sso','console_url':'https://console.skyski.top'}
+        assert cl.get('/api/me',headers={'Cookie':'sid='+old}).status_code==401
+        assert signin(cl,'agent-one').status_code==403
+        assert post(cl,'/api/login/verify',{'challenge':'x'*43,'code':'123456'}).status_code==403
+        result=post(cl,'/api/sso',{});assert result.status_code==200 and not result.json()['must_change_password']
+        sid=cl.cookies.get('sid');info=cl.get('/api/me').json()
+        assert info['id']==uid1 and info['mfa_mode']=='sso' and not info['must_change_password']
+        assert 'Max-Age=' not in result.headers['set-cookie']
+        assert cl.get('/api/me',headers=H2).status_code==401
+        assert cl.get('/api/me',headers={'X-Skyski-Subject':'d'*43}).status_code==403
+        assert cl.get('/api/me',headers={'X-Skyski-Email-Gateway':'forged'}).status_code==403
+        assert cl.get('/api/admin/users').status_code==403
+        assert post(cl,'/api/security/password',{'current_password':PW,'new_password':FINAL}).status_code==403
+        assert post(cl,'/api/security/totp/start',{'current_password':PW}).status_code==403
+        with a.db() as c:c.execute('UPDATE users SET active=0 WHERE id=?',(uid1,))
+        assert cl.get('/api/me').status_code==403
+        with a.db() as c:c.execute('UPDATE users SET active=1 WHERE id=?',(uid1,))
+    with TestClient(a.app,base_url=a.PUBLIC,headers=H2) as cl:
+        assert post(cl,'/api/sso',{}).status_code==200
+        assert cl.get('/api/me').json()['id']==uid2
+    with TestClient(a.app,base_url=a.PUBLIC,headers={'X-Skyski-Email-Gateway':proof,'X-Skyski-Subject':owner}) as cl:
+        assert post(cl,'/api/sso',{}).status_code==200
+        assert post(cl,'/api/users',{'name':'rogue','password':PW,'role':'agent'}).status_code==403
+        assert post(cl,f'/api/admin/users/{uid1}/state',{'active':False,'current_password':PW}).status_code==403
+    with TestClient(a.app,base_url=a.PUBLIC) as cl:
+        assert post(cl,'/api/sso',{}).status_code==403
+        assert cl.get('/').status_code==403
+    monkeypatch.setattr(a,'MFA_MODE','local')
+    with TestClient(a.app,base_url=a.PUBLIC) as cl:
+        assert cl.get('/api/me',headers={'Cookie':'sid='+sid}).status_code==401
+        assert post(cl,'/api/sso',{}).status_code==404

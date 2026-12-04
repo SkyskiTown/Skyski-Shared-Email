@@ -46,3 +46,7 @@
 ## Skyski Console 统一二步验证
 
 默认 `INBOX_MFA_MODE=local` 保留原有邮件中心二步验证。完成 Console 受保护反向代理部署后, 在邮件中心 `.env` 设置 `PUBLIC_URL=https://email.skyski.top`、`INBOX_MFA_MODE=console` 和独立的 `SKYSKI_EMAIL_GATEWAY_KEY` (至少 32 个 URL 安全字符), 并在 Console 的 Nginx 配置生成环境使用同一密钥。不要复用 Console 内部代理密钥。重启邮件中心并安全重载 Nginx。该模式在所有 HTTP 请求检查代理专用凭证; 仅允许经过 Console 鉴权的代理访问, 保留邮件中心自身账号密码及角色。账户安全页面不再提供本地 TOTP 设置, 相关 API 拒绝请求; 已有 TOTP 密钥和恢复码保留, 将模式恢复为 local 并重启可重新启用原验证。防火墙仍禁止公网直连原服务端口, 上游仅使用回环或可信隔离网络。不要把密钥提交至仓库或记录到访问日志。接入后须实际验证 OAuth 回调、Web Push、SSE 和附件上传, 不为恢复这些功能而公开整个后台。
+
+## Console 完整单点登录（开发版）
+
+在 Console 最新身份标识代理部署完成后，可设置 INBOX_MFA_MODE=sso、PUBLIC_URL=https://email.skyski.top、独立 SKYSKI_EMAIL_GATEWAY_KEY 及 SKYSKI_SSO_BINDINGS JSON（例如 {"<Console 用户的43字符身份标识>":1}，1 为已存在的邮件中心用户 ID）。绑定必须一对一；不要根据相同用户名自动匹配。原邮件账号与业务角色保留。切换后邮件中心自动建立本地业务会话，禁用手动登录、密码、二步验证及本地账号修改接口。每个请求均检查受信代理凭证和身份标识，不能以另一用户的旧 Cookie 冒用身份。独立的邮件账户自动新建和角色同步尚未实现；需要先创建并确认本地账户及绑定。返回管理中心可在 Console 执行全局退出。已打开的长连接不能保证立即终止，生产 OAuth、推送与附件等尚须联合测试。可切回 local 恢复原登录，旧 SSO 会话不能作为本地密码登录会话。

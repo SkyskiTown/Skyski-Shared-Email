@@ -1,7 +1,7 @@
 import os, sqlite3, secrets, hashlib, hmac, json, time, threading, re, argparse, getpass
 from pathlib import Path
 from contextlib import contextmanager, asynccontextmanager
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from email.utils import getaddresses
 from fastapi import FastAPI, HTTPException, Request, Response, Depends
 from fastapi.responses import FileResponse, RedirectResponse
@@ -25,11 +25,27 @@ ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); D
 pc.configure(DATA)
 PUBLIC=os.getenv('PUBLIC_URL','http://localhost:8080').rstrip('/'); SECURE=PUBLIC.startswith('https://')
 def mfa_config(mode,key,public):
-    if mode not in ('local','console'):raise ValueError('INBOX_MFA_MODE must be local or console')
-    if mode=='console' and (not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',key) or not public.startswith('https://')):
+    if mode not in ('local','console','sso'):raise ValueError('INBOX_MFA_MODE must be local, console or sso')
+    if mode in ('console','sso') and (not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',key) or not public.startswith('https://')):
         raise ValueError('Console MFA requires HTTPS PUBLIC_URL and a separate SKYSKI_EMAIL_GATEWAY_KEY (32+ URL-safe characters)')
     return mode,key
 MFA_MODE,EMAIL_GATEWAY_KEY=mfa_config(os.getenv('INBOX_MFA_MODE','local'),os.getenv('SKYSKI_EMAIL_GATEWAY_KEY',''),PUBLIC)
+def parse_sso_bindings(raw):
+    def unique(pairs):
+        result={}
+        for k,v in pairs:
+            if k in result:raise ValueError('Duplicate SSO subject')
+            result[k]=v
+        return result
+    value=json.loads(raw,object_pairs_hook=unique)
+    if not isinstance(value,dict) or not value or any(not re.fullmatch(r'[A-Za-z0-9_-]{43}',k) or type(v) is not int or v<1 for k,v in value.items()) or len(set(value.values()))!=len(value):raise ValueError('SSO bindings must map distinct Console subjects to distinct positive mail user IDs')
+    return value
+SSO_BINDINGS=parse_sso_bindings(os.getenv('SKYSKI_SSO_BINDINGS','{}')) if MFA_MODE=='sso' else {}
+def console_origin():
+    u=urlsplit(PUBLIC)
+    if u.scheme!='https' or not u.hostname or not re.fullmatch(r'email\.[a-z0-9.-]+',u.hostname) or u.netloc!=u.hostname or u.path or u.query or u.fragment:raise ValueError('SSO PUBLIC_URL must be the HTTPS email subdomain without a port or path')
+    return 'https://console.'+u.hostname[6:]
+if MFA_MODE=='sso':console_origin()
 KEY=DATA/'token.key'
 try:
     fd=os.open(KEY,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -47,6 +63,7 @@ def init(recover=False):
         c.executescript('''PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id), expires REAL);
+CREATE TABLE IF NOT EXISTS sso_sessions(token TEXT PRIMARY KEY REFERENCES sessions(token) ON DELETE CASCADE,subject TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS oauth(state TEXT PRIMARY KEY,user_id INTEGER,provider TEXT,expires REAL);
 CREATE TABLE IF NOT EXISTS accounts(provider TEXT PRIMARY KEY,address TEXT NOT NULL, token BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, sender TEXT, reply_to TEXT, subject TEXT, body TEXT, mid TEXT, stamp INTEGER, fp TEXT, refs TEXT, status TEXT DEFAULT 'open', owner INTEGER REFERENCES users(id));
@@ -145,11 +162,22 @@ app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 @app.middleware('http')
 async def guard(req,call_next):
-    if MFA_MODE=='console':
+    if MFA_MODE in ('console','sso'):
         # The trusted reverse proxy overwrites this header only on authorized upstream traffic.
         supplied=req.headers.getlist('x-skyski-email-gateway')
         if len(supplied)!=1 or not hmac.compare_digest(supplied[0].encode(),EMAIL_GATEWAY_KEY.encode()):
             return Response('Console gateway authorization required',status_code=403,headers={'Cache-Control':'no-store'})
+    if MFA_MODE=='sso':
+        subjects=req.headers.getlist('x-skyski-subject')
+        subject=subjects[0] if len(subjects)==1 else ''
+        uid=SSO_BINDINGS.get(subject)
+        if uid is None:return Response('Console account is not bound to an email account',status_code=403,headers={'Cache-Control':'no-store'})
+        with db() as c:active=c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(uid,)).fetchone()
+        if not active:return Response('Email account is disabled or missing',status_code=403,headers={'Cache-Control':'no-store'})
+        req.state.sso_subject=subject;req.state.sso_uid=uid
+        path=req.url.path
+        if path in ('/api/login','/api/login/verify','/api/security/password') or path.startswith('/api/security/totp/') or (req.method=='POST' and (path=='/api/users' or re.fullmatch(r'/api/admin/users/[^/]+/(state|password)',path))):
+            return Response('Account credentials are managed by Skyski Console',status_code=403,headers={'Cache-Control':'no-store'})
     if req.method not in ('GET','HEAD','OPTIONS') and (req.headers.get('X-Inbox-Request')!='1' or (req.headers.get('origin') and req.headers['origin']!=PUBLIC)):
         return Response('Invalid request origin',status_code=403)
     resp=await call_next(req); resp.headers['Cache-Control']='no-store'; resp.headers['X-Content-Type-Options']='nosniff'; resp.headers['Referrer-Policy']='no-referrer'; resp.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"; return resp
@@ -159,9 +187,14 @@ def home(): return FileResponse(ROOT/'static'/'index.html')
 def notification_worker():return FileResponse(ROOT/'static'/'notification-worker.js',media_type='application/javascript',headers={'Service-Worker-Allowed':'/'})
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def user(req:Request):
-    with db() as c: u=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.active=1',(digest(req.cookies.get('sid','')),time.time())).fetchone()
+    with db() as c:
+        sid=digest(req.cookies.get('sid',''));now=time.time()
+        if MFA_MODE=='sso':
+            u=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id JOIN sso_sessions i ON i.token=s.token WHERE s.token=? AND s.expires>? AND u.active=1 AND u.id=? AND i.subject=?',(sid,now,req.state.sso_uid,req.state.sso_subject)).fetchone()
+        else:
+            u=c.execute('SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.active=1 AND NOT EXISTS (SELECT 1 FROM sso_sessions i WHERE i.token=s.token)',(sid,now)).fetchone()
     if not u: raise HTTPException(401,'请登录')
-    if u['must_change_password'] and req.url.path not in ('/api/me','/api/logout','/api/security/password'):
+    if MFA_MODE!='sso' and u['must_change_password'] and req.url.path not in ('/api/me','/api/logout','/api/security/password'):
         raise HTTPException(403,'请先修改临时密码')
     return dict(u)
 def admin(u=Depends(user)):
@@ -169,8 +202,19 @@ def admin(u=Depends(user)):
     return u
 class Login(BaseModel): name:str=Field(max_length=40); password:str=Field(max_length=256)
 FAIL={}; FAIL_LOCK=threading.Lock()
+@app.get('/api/auth-mode')
+def auth_mode():return {'mode':MFA_MODE,'console_url':console_origin() if MFA_MODE=='sso' else None}
+@app.post('/api/sso')
+def sso_login(req:Request,resp:Response):
+    if MFA_MODE!='sso':raise HTTPException(404,'未启用单点登录')
+    security.limited(('sso',req.state.sso_uid))
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');u=security.current(c,req.state.sso_uid)
+        # Never re-use a local-password session, or a session belonging to another subject.
+        return security.issue_session(c,sys.modules[__name__],u,resp,subject=req.state.sso_subject)
 @app.post('/api/login')
 def login(v:Login,req:Request,resp:Response):
+    if MFA_MODE=='sso':raise HTTPException(403,'请通过 Skyski Console 登录')
     ip=req.client.host if req.client else 'local'
     with FAIL_LOCK:
         now=time.time(); entries=[x for x in FAIL.get(ip,[]) if now-x<300]; FAIL[ip]=entries
@@ -183,7 +227,7 @@ def logout(req:Request,resp:Response,u=Depends(user)):
         sid=digest(req.cookies['sid']);c.execute('DELETE FROM push_subscriptions WHERE session_id=? AND user_id=?',(sid,u['id']));c.execute('DELETE FROM sessions WHERE token=?',(sid,));audit(c,u,None,'logout')
     resp.delete_cookie('sid'); return {'ok':True}
 @app.get('/api/me')
-def me(u=Depends(user)):return {**{k:u[k] for k in ('id','name','role')},'must_change_password':bool(u['must_change_password']),'totp_enabled':MFA_MODE=='local' and bool(u['totp_secret']),'mfa_mode':MFA_MODE}
+def me(u=Depends(user)):return {**{k:u[k] for k in ('id','name','role')},'must_change_password':MFA_MODE!='sso' and bool(u['must_change_password']),'totp_enabled':MFA_MODE=='local' and bool(u['totp_secret']),'mfa_mode':MFA_MODE}
 @app.get('/api/users')
 def users(u=Depends(user)):
     with db() as c:return [dict(r) for r in c.execute('SELECT id,name,role FROM users WHERE active=1 ORDER BY name')]

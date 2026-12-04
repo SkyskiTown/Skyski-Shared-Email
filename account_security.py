@@ -47,14 +47,16 @@ def new_codes(c,uid):
     c.execute('DELETE FROM recovery_codes WHERE user_id=?',(uid,))
     c.executemany('INSERT INTO recovery_codes VALUES(?,?)',[(uid,digest(code)) for code in codes])
     return codes
-def issue_session(c,a,u,resp):
+def issue_session(c,a,u,resp,subject=None):
     now=time.time();token=secrets.token_urlsafe(32)
     c.execute('DELETE FROM sessions WHERE expires<?',(now,))
     c.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(token),u['id'],now+43200))
+    if subject is not None:c.execute('INSERT INTO sso_sessions VALUES(?,?)',(digest(token),subject))
     a.audit(c,u,None,'login')
-    resp.set_cookie('sid',token,httponly=True,secure=a.SECURE,samesite='lax',max_age=43200)
-    return {'ok':True,'must_change_password':bool(u['must_change_password'])}
+    resp.set_cookie('sid',token,httponly=True,secure=a.SECURE,samesite='lax',max_age=None if subject is not None else 43200)
+    return {'ok':True,'must_change_password':subject is None and bool(u['must_change_password'])}
 def login(a,name,password,resp):
+    if a.MFA_MODE=='sso':raise HTTPException(403,'请通过 Skyski Console 登录')
     with a.db() as c:
         # Serialize password verification with disable/reset; never issue a session using stale credentials.
         c.execute('BEGIN IMMEDIATE')

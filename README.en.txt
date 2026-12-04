@@ -115,3 +115,5 @@ Browser notification settings
 Development branch: optional Web Push and PWA; see README-PWA.txt. Live delivery remains unverified.
 
 Console MFA: set PUBLIC_URL=https://email.skyski.top, INBOX_MFA_MODE=console and the separate SKYSKI_EMAIL_GATEWAY_KEY shared with the protected Nginx email upstream. Restart; the mail password remains required and local TOTP is disabled. Keep upstream ports private; local mode restores original TOTP. Verify OAuth, Web Push, SSE and uploads in the real deployment.
+
+Development SSO mode: set INBOX_MFA_MODE=sso, HTTPS email PUBLIC_URL, the separate gateway key, and SKYSKI_SSO_BINDINGS (JSON mapping immutable 43-character Console subjects to existing numeric mail user IDs). Explicit one-to-one binding is mandatory; never match usernames. Local password/TOTP and account mutation endpoints are blocked, business roles and data retained. Every request requires gateway proof and subject; local sessions are bound to the subject. Return to Console for global sign-out. Automatic account provisioning and live OAuth/push/stream integration remain unverified or pending. Local mode rollback rejects SSO-created sessions.
