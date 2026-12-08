@@ -198,7 +198,12 @@ async def guard(req,call_next):
 @app.get('/')
 def home(): return FileResponse(ROOT/'static'/'index.html')
 @app.get('/notification-worker.js')
-def notification_worker():return FileResponse(ROOT/'static'/'notification-worker.js',media_type='application/javascript',headers={'Service-Worker-Allowed':'/'})
+def notification_worker():
+    # A managed origin must let gateway connection termination reach the browser.
+    # Keep notification handling, but do not synthesize a navigation response.
+    managed=MFA_MODE in ('console','sso')
+    script=(ROOT/'static'/'notification-worker.js').read_text(encoding='utf-8')
+    return Response(('self.SKYSKI_MANAGED_NAVIGATION='+('true' if managed else 'false')+';\n')+script,media_type='application/javascript',headers={'Service-Worker-Allowed':'/','Cache-Control':'no-store'})
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def user(req:Request):
     with db() as c:
