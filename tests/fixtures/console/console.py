@@ -145,16 +145,49 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,ts REAL NOT NULL,uid INT
 
 def create_app(store):
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None);app.state.store=store
+    strict=os.getenv('SKYSKI_STRICT_DIRECT_ACCESS')=='1'
+    central_origin='https://'+store.host
+    provision_paths=('/_skyski/provision/prepare','/_skyski/provision/redeem')
+    cors={'Access-Control-Allow-Origin':central_origin,'Access-Control-Allow-Credentials':'true','Vary':'Origin','Cache-Control':'no-store'}
+    # Opt-in private MCSManager session revalidation. Never share the main proxy key.
+    mcsm_key=os.getenv('SKYSKI_MCSM_GATEWAY_KEY','');mcsm_host=os.getenv('SKYSKI_MCSM_GATEWAY_HOST','')
+    if mcsm_key or mcsm_host:
+        if not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',mcsm_key) or mcsm_key==store.proxy_key or not store.valid_service(mcsm_host) or mcsm_host=='email.'+store.domain:raise ValueError('Invalid MCSManager revalidation configuration')
+    def mcsm_epoch(host,sid):return hmac.new(store.proxy_key.encode(),('mcsm-session:'+host+':'+sid).encode(),hashlib.sha256).hexdigest()
+    def mcsm_lease(host,service_id,subject,epoch):
+        proof=hmac.new(store.proxy_key.encode(),('mcsm-lease:'+host+':'+service_id+':'+subject+':'+epoch).encode(),hashlib.sha256).hexdigest()
+        return service_id+'.'+proof
     @app.middleware('http')
     async def trusted(req,call_next):
+        # Separate machine-only endpoint, never forwarded by the public virtual hosts.
+        if req.url.path=='/internal/mcsm/revalidate':
+            denied=Response(status_code=403,headers={'Cache-Control':'no-store'})
+            if req.method!='GET' or not mcsm_key or req.headers.get('host')!=mcsm_host or not hmac.compare_digest(req.headers.get('x-skyski-mcsm-gateway','').encode(),mcsm_key.encode()):return denied
+            return await call_next(req)
         if not hmac.compare_digest(req.headers.get('x-skyski-proxy-key','').encode(),store.proxy_key.encode()):return Response(status_code=403)
         host=req.headers.get('host','')
         if host!=store.host and not store.valid_service(host):return Response(status_code=403)
-        service_path=req.url.path in ('/_skyski/start','/_skyski/callback','/internal/check')
+        provision=req.url.path in provision_paths
+        service_path=provision or req.url.path in ('/_skyski/start','/_skyski/callback','/internal/check')
         if (host==store.host)==service_path:return Response(status_code=404)
-        if req.method not in ('GET','HEAD') and (req.headers.get('origin')!='https://'+host or req.headers.get('x-skyski-request')!='1'):return Response(status_code=403)
+        if strict and req.url.path in ('/_skyski/start','/_skyski/callback','/enter'):return Response(status_code=404)
+        if provision:
+            if not strict or req.headers.get('origin')!=central_origin:return Response(status_code=403)
+            if req.method=='OPTIONS':
+                if req.headers.get('access-control-request-method')!='POST':return Response(status_code=403)
+                requested={x.strip().lower() for x in req.headers.get('access-control-request-headers','').split(',') if x.strip()}
+                if not requested.issubset({'content-type','x-skyski-request'}):return Response(status_code=403)
+                return Response(status_code=204,headers={**cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type, X-Skyski-Request'})
+            if req.method!='POST' or req.headers.get('x-skyski-request')!='1':return Response(status_code=403)
+        if not provision and req.method not in ('GET','HEAD') and not (host==store.host and req.method=='POST' and req.url.path=='/oidc/token') and (req.headers.get('origin')!='https://'+host or req.headers.get('x-skyski-request')!='1'):return Response(status_code=403)
         resp=await call_next(req)
         resp.headers.update({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
+        if provision:resp.headers.update(cors)
+        if strict and host==store.host:
+            # Restrict cross-origin provisioning to registered service hosts.
+            with store.db() as c:
+                origins=['https://'+s['host'] for s in c.execute('SELECT host FROM services WHERE active=1') if store.valid_service(s['host'])]
+            resp.headers['Content-Security-Policy']+='; connect-src '+"'self' "+' '.join(origins)
         return resp
     app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
     def user(c,req,admin=False):
@@ -243,7 +276,7 @@ def create_app(store):
     def me(req:Request):
         with store.db() as c:
             u=user(c,req);rows=c.execute('SELECT * FROM services WHERE active=1 ORDER BY sort_order,title').fetchall()
-            return {'name':u['name'],'role':u['role'],'services':[dict(s) for s in rows if store.allowed(c,u['id'],s['host'])]}
+            return {'name':u['name'],'role':u['role'],'strict_direct_access':strict,'services':[dict(s) for s in rows if store.allowed(c,u['id'],s['host'])]}
     @app.post('/api/logout')
     def logout(req:Request):
         with store.db() as c:
@@ -251,6 +284,50 @@ def create_app(store):
             if u:c.execute('DELETE FROM sessions WHERE id=?',(u['sid'],));store.audit(c,u['id'],'logout')
             c.execute('DELETE FROM challenges WHERE id=?',(digest(req.cookies.get(CHALLENGE,'')),))
         resp=JSONResponse({'ok':True});clear(resp,CENTRAL);clear(resp,CHALLENGE);return resp
+    @app.post('/_skyski/provision/prepare')
+    def provision_prepare(req:Request):
+        host=req.headers['host'];raw=token();now=time.time()
+        with store.db() as c:
+            c.execute('BEGIN IMMEDIATE');store.cleanup(c,now)
+            if not c.execute('SELECT 1 FROM services WHERE host=? AND active=1',(host,)).fetchone():raise HTTPException(403,'Service unavailable')
+            if not store.limit(c,'entry:'+req.headers.get('x-skyski-client','unknown')[:80],120,now):raise HTTPException(429,'Too many requests')
+            c.execute('DELETE FROM states WHERE id=? AND host=?',(digest(req.cookies.get(STATE,'')),host))
+            c.execute('INSERT INTO states VALUES(?,?,?)',(digest(raw),host,now+STATE_TTL))
+        resp=JSONResponse({'state':raw});cookie(resp,STATE,raw,STATE_TTL);return resp
+    @app.post('/api/provision/ticket')
+    async def provision_ticket(req:Request):
+        if not strict:raise HTTPException(404,'Not found')
+        try:body=await req.json();host=body.get('host','');state=body.get('state','')
+        except (ValueError,AttributeError):raise HTTPException(400,'Invalid request')
+        if not isinstance(host,str) or not isinstance(state,str) or not store.valid_service(host) or len(state)!=43:raise HTTPException(400,'Invalid request')
+        now=time.time();raw=token()
+        with store.db() as c:
+            c.execute('BEGIN IMMEDIATE');store.cleanup(c,now);u=user(c,req)
+            if not store.allowed(c,u['id'],host):raise HTTPException(403,'Forbidden')
+            if not c.execute('SELECT 1 FROM states WHERE id=? AND host=? AND expires>?',(digest(state),host,now)).fetchone():raise HTTPException(403,'Invalid state')
+            c.execute('DELETE FROM tickets WHERE state=?',(digest(state),))
+            c.execute('INSERT INTO tickets VALUES(?,?,?,?,?)',(digest(raw),digest(state),u['sid'],host,now+GRANT_TTL))
+        return {'code':raw}
+    @app.post('/_skyski/provision/redeem')
+    async def provision_redeem(req:Request):
+        try:code=(await req.json()).get('code','')
+        except (ValueError,AttributeError):raise HTTPException(400,'Invalid request')
+        host=req.headers['host'];state=req.cookies.get(STATE,'');now=time.time();raw=token()
+        if not isinstance(code,str) or len(code)!=43 or len(state)!=43:raise HTTPException(400,'Invalid grant')
+        with store.db() as c:
+            c.execute('BEGIN IMMEDIATE');store.cleanup(c,now)
+            row=c.execute('SELECT t.sid,s.uid,s.expires FROM tickets t JOIN sessions s ON s.id=t.sid JOIN states st ON st.id=t.state WHERE t.id=? AND t.state=? AND t.host=? AND st.host=? AND t.expires>? AND s.expires>? AND st.expires>?',(digest(code),digest(state),host,host,now,now,now)).fetchone()
+            if not row or not store.allowed(c,row['uid'],host):raise HTTPException(403,'Invalid grant or permission')
+            c.execute('DELETE FROM states WHERE id=?',(digest(state),))
+            existing=digest(req.cookies.get(SERVICE,''))
+            reuse=bool(c.execute('SELECT 1 FROM service_sessions WHERE id=? AND sid=? AND host=? AND expires>?',(existing,row['sid'],host,now)).fetchone())
+            if not reuse:
+                c.execute('DELETE FROM service_sessions WHERE id=? AND host=?',(existing,host))
+                c.execute('INSERT INTO service_sessions VALUES(?,?,?,?)',(digest(raw),row['sid'],host,row['expires']))
+                store.audit(c,row['uid'],'service_access',host)
+        resp=JSONResponse({'ok':True});clear(resp,STATE)
+        if not reuse:cookie(resp,SERVICE,raw,None)
+        return resp
     @app.get('/_skyski/start')
     def start(req:Request):
         host=req.headers['host'];raw=token();now=time.time()
@@ -288,10 +365,26 @@ def create_app(store):
     def check(req:Request):
         host=req.headers['host'];raw=req.cookies.get(SERVICE,'');now=time.time()
         with store.db() as c:
-            row=c.execute('SELECT s.uid, i.subject FROM service_sessions v JOIN sessions s ON s.id=v.sid JOIN users u ON u.id=s.uid JOIN user_subjects i ON i.uid=u.id WHERE v.id=? AND v.host=? AND v.expires>? AND s.expires>? AND u.active=1',(digest(raw),host,now,now)).fetchone()
+            row=c.execute('SELECT s.uid, i.subject, v.sid FROM service_sessions v JOIN sessions s ON s.id=v.sid JOIN users u ON u.id=s.uid JOIN user_subjects i ON i.uid=u.id WHERE v.id=? AND v.host=? AND v.expires>? AND s.expires>? AND u.active=1',(digest(raw),host,now,now)).fetchone()
             if not row:return Response(status_code=401)
             if not store.allowed(c,row['uid'],host):return Response(status_code=403)
-        return Response(status_code=204,headers={'X-Skyski-Subject':row['subject']})
+        epoch=mcsm_epoch(host,row['sid'])
+        headers={'X-Skyski-Subject':row['subject'],'X-Skyski-Session':epoch}
+        if mcsm_key and host==mcsm_host:headers['X-Skyski-Mcsm-Lease']=mcsm_lease(host,digest(raw),row['subject'],epoch)
+        return Response(status_code=204,headers=headers)
+    @app.get('/internal/mcsm/revalidate')
+    def mcsm_revalidate(req:Request):
+        # No browser cookies, no identity discovery, no session creation or refresh.
+        # Re-read current session, account and service ACL on every request.
+        deny=Response(status_code=403,headers={'Cache-Control':'no-store'})
+        lease=req.headers.get('x-skyski-mcsm-lease','');subject=req.headers.get('x-skyski-subject','');epoch=req.headers.get('x-skyski-session','')
+        if not re.fullmatch(r'[a-f0-9]{64}\.[a-f0-9]{64}',lease) or not re.fullmatch(r'[A-Za-z0-9_-]{43}',subject) or not re.fullmatch(r'[a-f0-9]{64}',epoch):return deny
+        service_id=lease.split('.',1)[0];now=time.time()
+        if not hmac.compare_digest(lease,mcsm_lease(mcsm_host,service_id,subject,epoch)):return deny
+        with store.db() as db:
+            row=db.execute('SELECT s.uid, i.subject, v.sid FROM service_sessions v JOIN sessions s ON s.id=v.sid JOIN users u ON u.id=s.uid JOIN user_subjects i ON i.uid=u.id WHERE v.id=? AND v.host=? AND v.expires>? AND s.expires>? AND u.active=1',(service_id,mcsm_host,now,now)).fetchone()
+            if not row or not hmac.compare_digest(row['subject'],subject) or not hmac.compare_digest(mcsm_epoch(mcsm_host,row['sid']),epoch) or not store.allowed(db,row['uid'],mcsm_host):return deny
+        return Response(status_code=204,headers={'Cache-Control':'no-store'})
     def owner_reauth(req,password):
         # Commit failed attempts independently of the eventual mutation transaction.
         with store.db() as c:
@@ -367,6 +460,8 @@ def create_app(store):
             else:c.execute('DELETE FROM grants WHERE uid=? AND host=?',(uid,host));c.execute('DELETE FROM service_sessions WHERE host=? AND sid IN (SELECT id FROM sessions WHERE uid=?)',(host,uid))
             store.audit(c,u['id'],'grant' if v.allowed else 'revoke',str(uid)+' '+host)
         return {'ok':True}
+    from oidc_provider import mount as mount_oidc
+    mount_oidc(app,store,ROOT,CENTRAL)
     return app
 
 def from_env():return Store(os.getenv('CONSOLE_DATA_DIR','data'),os.getenv('CONSOLE_DOMAIN','skyski.top'),os.environ.get('CONSOLE_PROXY_KEY',''))
