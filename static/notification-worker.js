@@ -69,7 +69,7 @@ self.addEventListener('push',event=>{
 // Network-only authenticated traffic. Offline navigation returns an anonymous shell.
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
- if(event.request.mode!=='navigate'||url.origin!==self.location.origin||url.pathname!=='/')return;
+ if(self.SKYSKI_MANAGED_NAVIGATION===true||event.request.mode!=='navigate'||url.origin!==self.location.origin||url.pathname!=='/')return;
  event.respondWith(fetch(event.request).catch(()=>new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skyski 暂时离线</title><h1>Skyski 协作邮件中心</h1><p>无法连接服务器。请检查网络连接后重新打开或刷新应用。</p><p>出于安全考虑，离线状态下不会保存或显示邮件、附件及登录凭据。</p></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}})));
 });
 self.addEventListener('notificationclick',event=>{
