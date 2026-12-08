@@ -1,13 +1,14 @@
 {
   "repository": "SkyskiTown/Skyski-Console",
-  "commit": "58768a185f53a7e310e8c1f88298038b720d1e09",
+  "commit": "8563f4e69c4833ee8aa3abcbe13884311f5968ac",
   "git_blobs": {
-    "console.py": "dc9248e9091ba9d679e1489fab38402ad799a222",
-    "deploy/render_nginx.py": "19b0903dc684c0942f2d00db5961ace38a2c7cb8",
+    "console.py": "626c4b1b9394b1d96dbe260fb0d297ebe04915a2",
+    "deploy/render_nginx.py": "5d5142e9b86d7aad1267570c963baa2884367a30",
     "requirements.txt": "35a805a7fc6487200dbc2d37427ca3cdd70a4b41",
-    "static/app.js": "5923abbc2c13b1432ac9ff86e12e0aab83c60d07",
+    "static/app.js": "09e90394c76684ba7c4254eafeb684177cd22f7c",
     "static/index.html": "5c89e023f294c4c24da61298918f160a4778a8d5",
     "static/style.css": "8ba47415175bcb8692e8abd01d7f0562898bb259",
-    "static/skyski.png": "0388da588b03e1e0c0734518eb1041963ff5788f"
+    "static/skyski.png": "0388da588b03e1e0c0734518eb1041963ff5788f",
+    "oidc_provider.py": "40936871329b2507330e5abe23ccd9a5c81eb56d"
   }
 }
