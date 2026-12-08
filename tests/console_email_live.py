@@ -30,16 +30,21 @@ def start(app,p):
     raise RuntimeError('Actual application server failed to start')
 
 def denied(page,url):
-    try:page.goto(url,timeout=15000)
-    except Error as e:assert 'net::ERR_' in str(e),str(e)
-    else:raise AssertionError('Expected browser network error for '+url)
+    # Chromium commits its internal error document asynchronously. Use a disposable
+    # tab in the SAME browser context, preserving cookies and service workers.
+    probe=page.context.new_page()
+    try:
+        try:probe.goto(url,timeout=15000)
+        except Error as e:assert 'net::ERR_' in str(e),str(e)
+        else:raise AssertionError('Expected browser network error for '+url)
+    finally:probe.close()
 
 def login(page,name,code):
     expect(page.locator('#login')).to_be_visible()
     page.locator('#username').fill(name);page.locator('#password').fill(PW)
     page.get_by_role('button',name='继续',exact=True).click()
     expect(page.locator('#factor-form')).to_be_visible()
-    probe=page.context.new_page();denied(probe,E);probe.close()
+    denied(page,E)
     page.locator('#code').fill(code)
     page.get_by_role('button',name='验证并登录',exact=True).click()
     expect(page.locator('#dashboard')).to_be_visible(timeout=20000)
