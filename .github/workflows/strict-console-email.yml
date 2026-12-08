@@ -4,6 +4,10 @@ on:
     branches: [feature/strict-console-acceptance]
     paths:
       - '.github/workflows/strict-console-email.yml'
+      - 'tests/console_email_live.py'
+      - 'tests/fixtures/console/**'
+      - 'static/notification-worker.js'
+      - 'app.py'
   workflow_dispatch:
 permissions:
   contents: read
