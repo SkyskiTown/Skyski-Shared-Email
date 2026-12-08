@@ -1,0 +1,41 @@
+name: Strict Console and Shared Email native SSO acceptance
+on:
+  push:
+    branches: [feature/strict-console-acceptance]
+    paths:
+      - '.github/workflows/strict-console-email.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-sso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: 'requirements*.txt'
+      - name: Install joint test environment
+        timeout-minutes: 30
+        run: |
+          python -m pip install -r requirements-test.txt -r tests/fixtures/console/requirements.txt playwright
+          python -m pip check
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx openssl fonts-noto-cjk
+          python -m playwright install --with-deps chromium
+      - name: Email Python regression and JavaScript checks
+        run: |
+          python -m pytest -q tests/test_security.py tests/test_web_push.py
+          node --check static/notification-worker.js
+      - name: Real HTTPS joint browser test
+        timeout-minutes: 5
+        run: python tests/console_email_live.py joint-sso-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: console-email-real-sso
+          path: joint-sso-artifacts/
+          if-no-files-found: warn
