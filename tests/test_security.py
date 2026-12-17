@@ -302,3 +302,53 @@ def test_legacy_wrong_mailbox_fails_closed(env):
     with pytest.raises(ValueError):a.save_token('gmail',{'access_token':'new'})
     with pytest.raises(RuntimeError,match='Unexpected stored mailbox'):a.init()
     with a.db() as c:assert c.execute('SELECT address,token FROM accounts').fetchone()[:]==('wrong@example.org',token)
+
+
+def test_im_deactivation_recovers_and_requires_new_grant(env,monkeypatch):
+    import instant_messaging as im
+    from fastapi import HTTPException
+    admin,agent,other,_=env
+    target=uid(agent)
+    path='/api/admin/users/'+str(target)+'/state'
+    monkeypatch.setenv("BRIDGE_IM_ENABLED","true")
+    monkeypatch.setenv("BRIDGE_IM_ADMIN_KEY","a"*48)
+    monkeypatch.setenv("BRIDGE_IM_GATEWAY_KEY","g"*48)
+    calls=[]
+    offline=True
+    def bridge(path,body,owner=False):
+        calls.append((path,body,owner))
+        if path.endswith("revoke-actor"):
+            if offline: raise HTTPException(503,"offline")
+            return {"revoked":2,"cancelled":1}
+        return {"contacts":[]}
+    monkeypatch.setattr(im,"call",bridge)
+    assert post(admin,path,{"active":False,"current_password":PW}).status_code==200
+    assert calls[-1]==("/v1/admin/revoke-actor",{"actor":"email:"+str(target)},True)
+    assert agent.get("/api/im/contacts").status_code==401
+    with a.db() as c:
+        assert c.execute("SELECT 1 FROM im_revocations WHERE user_id=?",(target,)).fetchone()
+    assert post(admin,path,{"active":True,"current_password":PW}).status_code==200
+    assert signin(agent,"agent-one").status_code==200
+    assert agent.get("/api/im/contacts").status_code==409
+    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True}
+    assert post(admin,"/api/im/admin/grant",grant).status_code==409
+    assert other.get("/api/im/contacts").status_code==200
+    # Durable recovery on the next attempt; no replay of a grant or send.
+    offline=False
+    assert im.reconcile_one(a,target)
+    with a.db() as c:
+        assert not c.execute("SELECT 1 FROM im_revocations WHERE user_id=?",(target,)).fetchone()
+        assert c.execute("SELECT 1 FROM audit WHERE action='im_revoke_all' AND detail=?",("email:"+str(target),)).fetchone()
+    assert agent.get("/api/im/contacts").status_code==200
+    assert post(admin,"/api/im/admin/grant",grant).status_code==200
+    assert not im.reconcile_one(a,target)
+
+def test_im_disabled_deactivation_still_records_revocation(env,monkeypatch):
+    import instant_messaging as im
+    admin,agent,_,_=env
+    monkeypatch.setenv("BRIDGE_IM_ENABLED","false")
+    target=uid(agent)
+    assert post(admin,'/api/admin/users/'+str(target)+'/state',{"active":False,"current_password":PW}).status_code==200
+    with a.db() as c:
+        assert c.execute("SELECT 1 FROM im_revocations WHERE user_id=?",(target,)).fetchone()
+    assert not im.reconcile_one(a,target)

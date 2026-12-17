@@ -4,6 +4,7 @@ from urllib.parse import quote, urlencode
 from fastapi import Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+import instant_messaging as im
 
 def schema(c):
     cols={r[1] for r in c.execute('PRAGMA table_info(users)')}
@@ -187,7 +188,10 @@ def install(a):
             if bool(target['active'])!=v.active:
                 c.execute('UPDATE users SET active=? WHERE id=?',(int(v.active),uid))
                 revoke(c,uid)
+                if not v.active: im.queue_revocation(c,uid)
                 a.audit(c,u,None,'user_enable' if v.active else 'user_disable',target['name'])
+        if not v.active and im.enabled():
+            im.reconcile_one(a,uid)
         return {'ok':True}
     @app.post('/api/admin/users/{uid}/password')
     def reset_password(uid:int,v:Reset,u=Depends(a.admin)):

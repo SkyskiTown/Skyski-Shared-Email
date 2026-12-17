@@ -87,6 +87,7 @@ CREATE INDEX IF NOT EXISTS out_message ON outgoing(message_id,status);
             c.execute('DELETE FROM oauth')
         if "remote_draft_id" not in {r[1] for r in c.execute("PRAGMA table_info(outgoing)")}:c.execute("ALTER TABLE outgoing ADD COLUMN remote_draft_id TEXT")
         security.schema(c)
+        im.schema(c)
         push.schema(c)
         workflow.schema(c,recover)
         mail_templates.schema(c)
@@ -169,6 +170,7 @@ async def lifespan(app):
     init(recover=True); STOP.clear(); threads=[threading.Thread(target=worker,args=(p,),daemon=True) for p in PROVIDERS]
     if workflow.ai_mode() in ('manual','auto'):threads.append(threading.Thread(target=workflow.worker,args=(sys.modules[__name__],),daemon=True))
     threads.append(threading.Thread(target=maintenance,daemon=True))
+    threads.append(threading.Thread(target=im.revocation_worker,args=(sys.modules[__name__],),daemon=True))
     if push.contact(sys.modules[__name__]):threads.append(threading.Thread(target=push.worker,args=(sys.modules[__name__],),daemon=True))
     for t in threads:t.start()
     yield
