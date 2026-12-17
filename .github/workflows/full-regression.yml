@@ -9,6 +9,7 @@ on:
       - 'static/**'
       - 'tests/**'
       - 'app.py'
+      - 'instant_messaging.py'
       - 'account_security.py'
       - 'web_push.py'
       - 'requirements.txt'

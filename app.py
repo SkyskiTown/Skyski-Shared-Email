@@ -20,6 +20,7 @@ import browser_upload as bu, preview_cache as pc
 from outlook_upload import needs_upload
 import account_security as security
 import web_push as push
+import instant_messaging as im
 
 ROOT=Path(__file__).parent; DATA=Path(os.getenv('DATA_DIR',str(ROOT/'data'))); DATA.mkdir(mode=0o700,parents=True,exist_ok=True)
 pc.configure(DATA)
@@ -487,6 +488,7 @@ def resolve(oid:int,v:Resolve,u=Depends(user)):
 def logs(u=Depends(user)):
     if u['role'] not in ('admin','supervisor'):raise HTTPException(403,'需要主管权限')
     with db() as c:return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 500')]
+im.install(sys.modules[__name__])
 security.install(sys.modules[__name__])
 push.install(sys.modules[__name__])
 workflow.install(sys.modules[__name__])

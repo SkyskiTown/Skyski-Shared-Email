@@ -784,3 +784,42 @@ def test_stationery_mime_and_review(clients,monkeypatch):
     assert skel.get_body(('html',)).get_content().rstrip('\r\n')==body.rstrip('\r\n')
     assert any(p.get('Content-ID')=='<background_image@skyski.local>' and p.get_payload(decode=True)==pic for p in skel.walk())
     versions=alice.get(path).json()['versions'];assert json.loads(versions[0]['stationery'])['accent']=='#123456' and json.loads(versions[1]['stationery'])['accent']!='#123456'
+
+
+def test_im_integration_identity_permissions_and_disabled(clients,monkeypatch):
+    import instant_messaging as im
+    admin,alice,bob=clients
+    monkeypatch.setenv("BRIDGE_IM_ENABLED","false")
+    assert alice.get("/api/im/status").json()=={"enabled":False}
+    assert alice.get("/api/im/contacts").status_code==404
+    assert TestClient(a.app).get("/api/im/status").status_code==401
+    monkeypatch.setenv("BRIDGE_IM_ENABLED","true")
+    monkeypatch.setenv("BRIDGE_IM_GATEWAY_KEY","g"*48)
+    monkeypatch.setenv("BRIDGE_IM_ADMIN_KEY","a"*48)
+    calls=[]
+    def fake(path,body,owner=False):
+        calls.append((path,body,owner))
+        return {"job":7,"status":"pending"} if path.endswith("/send") else {"contacts":[]}
+    monkeypatch.setattr(im,"call",fake)
+    uid=alice.get("/api/me").json()["id"]
+    payload={"platform":"escargot","address":"peer@example.invalid","body":"hello"}
+    assert alice.post("/api/im/send",json=payload).status_code==403
+    assert alice.post("/api/im/send",json=dict(payload,actor="email:999"),headers=H).status_code==422
+    assert not calls
+    assert alice.post("/api/im/send",json=payload,headers=H).status_code==202
+    assert calls[-1]==("/v1/im/send",dict(payload,actor="email:"+str(uid)),False)
+    assert alice.get("/api/im/contacts").status_code==200
+    assert calls[-1][1]=={"actor":"email:"+str(uid)}
+    grant={"platform":"escargot","address":"peer@example.invalid","user_id":uid,"allowed":True}
+    assert bob.post("/api/im/admin/grant",json=grant,headers=H).status_code==403
+    assert alice.get("/api/im/admin/users").status_code==403
+    assert admin.post("/api/im/admin/grant",json=grant,headers=H).status_code==200
+    assert calls[-1]==("/v1/admin/grant",{"platform":"escargot","address":"peer@example.invalid","allowed":True,"actor":"email:"+str(uid)},True)
+    assert admin.post("/api/im/admin/grant",json=dict(grant,user_id=999999),headers=H).status_code==400
+    assert any(x["id"]==uid for x in admin.get("/api/im/admin/users").json()["users"])
+    with a.db() as c:c.execute("UPDATE users SET active=0 WHERE id=?",(uid,))
+    try:
+        assert alice.get("/api/im/contacts").status_code==401
+        assert admin.post("/api/im/admin/grant",json=grant,headers=H).status_code==400
+    finally:
+        with a.db() as c:c.execute("UPDATE users SET active=1 WHERE id=?",(uid,))
