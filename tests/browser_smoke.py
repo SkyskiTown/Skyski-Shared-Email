@@ -67,6 +67,12 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             assert sent==[dict(peer,body='测试即时消息')]
             page.get_by_role('button',name='‹ 返回列表',exact=True).click()
             page.get_by_role('button',name='管理即时通信权限',exact=True).click()
+            expect(page.get_by_role('heading',name='管理即时通信权限',exact=True)).to_be_visible()
+            expect(page.locator('#im-grant-user')).to_be_visible()
+            expect(page.get_by_role('combobox',name='Email 用户',exact=True)).to_have_count(1)
+            expect(page.get_by_role('combobox',name='即时通信联系人',exact=True)).to_have_count(1)
+            expect(page.get_by_role('combobox',name='权限操作',exact=True)).to_have_count(1)
+            expect(page.locator('#im-grant-user option[value="1"]')).to_have_count(1)
             page.get_by_label('Email 用户',exact=True).select_option('1')
             page.get_by_label('即时通信联系人',exact=True).select_option('0')
             page.get_by_role('button',name='保存即时通信权限',exact=True).click()
@@ -77,5 +83,5 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             expect(page.locator('.im-admin [role=status]')).to_contain_text('权限已撤销')
             assert grants[-1]==dict(peer,user_id=1,allowed=False)
             assert not errors,errors
-            browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush and browser upload resume passed')
+            browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush and browser upload resume and IM send/grant/revoke passed')
     finally:srv.terminate();srv.wait(timeout=10)

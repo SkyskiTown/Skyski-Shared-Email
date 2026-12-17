@@ -616,6 +616,10 @@ async function showIMAdmin(){
   const person=selectField(panel,'Email 用户',[['','请选择用户'],...(users.users||[]).map(u=>[String(u.id),u.name+(u.active?'':'（已停用）')])],'');
   const target=selectField(panel,'即时通信联系人',[['','请选择联系人'],...rows.map((x,i)=>[String(i),imPlatform(x.platform)+' · '+x.address+(x.enabled?'':'（未启用）')])],'');
   const operation=selectField(panel,'权限操作',[['grant','授权'],['revoke','撤权']],'grant');
+  // Explicit names avoid option text being included in label-based lookups.
+  for(const [control,id,label] of [[person,'im-grant-user','Email 用户'],[target,'im-grant-contact','即时通信联系人'],[operation,'im-grant-operation','权限操作']]){
+    control.id=id;control.parentElement.htmlFor=id;control.setAttribute('aria-label',label);
+  }
   const feedback=E('p','','muted');feedback.setAttribute('role','status');
   const save=button('保存即时通信权限',async()=>{
     if(!current()||!person.value||target.value===''){feedback.textContent='请选择用户和联系人。';return}
