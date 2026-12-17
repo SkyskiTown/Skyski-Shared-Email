@@ -10,6 +10,7 @@ on:
       - 'tests/**'
       - 'app.py'
       - 'instant_messaging.py'
+      - '.env.example'
       - 'account_security.py'
       - 'web_push.py'
       - 'requirements.txt'
