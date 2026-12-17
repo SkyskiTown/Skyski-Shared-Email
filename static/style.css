@@ -132,3 +132,10 @@ textarea.mail-body-field{display:block;box-sizing:border-box;width:100%;min-heig
 @media(max-width:700px){#who{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 
 #background-push-settings{width:100%}
+
+/* IM uses existing palette, typography and responsive workspace. */
+.im-history{display:flex;flex-direction:column;gap:10px;max-height:52vh;min-height:100px;overflow:auto;padding:10px 0;margin:12px 0}
+.im-message{max-width:88%;align-self:flex-start;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+.im-message.outgoing{align-self:flex-end;border-inline-start:3px solid var(--ui-accent,var(--blue))}
+.im-text{white-space:pre-wrap;margin:4px 0}
+.im-compose,.im-admin{max-width:760px}.im-compose textarea{min-height:80px}.im-admin select{max-width:100%;width:100%}

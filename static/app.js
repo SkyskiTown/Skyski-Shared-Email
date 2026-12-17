@@ -13,8 +13,8 @@ function readLayout(key){layout?.read(key)}
 function listCount(n){if(layout)$('listcount').textContent='共 '+n+(mailModes.includes(mode)?' 封':' 项')}
 function emptyReading(){let box=E('div','','empty-reading');box.append(E('h2','请选择邮件'),E('p','从左侧列表选择一封邮件，开始阅读或处理。'));return box}
 function sourceTag(p){return E('span',pn(p),'tag '+p)}
-const states={open:'待处理 / 收件箱',mine:'我的任务',drafts:'草稿箱',review:'待审核',out:'发件记录',done:'已处理',archived:'已归档（本地）',all:'全部邮件',audit:'操作记录',users:'用户管理',policy:'AI 分类规则',rules:'邮件自动处理规则'};
-const actNames={template_create:"创建邮件模板",template_edit:"修改邮件模板",template_disable:"停用邮件模板",template_select:"选用邮件模板",browser_upload_start:'开始浏览器分片上传',browser_upload_cancel:'取消浏览器上传',preview_cache_clear:'清理预览缓存',attachment_preview:'预览收件附件',draft_attachment_preview:'预览草稿附件',outgoing_attachment_preview:'预览发件附件',outlook_remote_draft:'创建 Outlook 远端草稿',outlook_upload_resume:'继续 Outlook 附件上传',send_upload_paused:'附件上传暂停',draft_attachment_forward:'继承原邮件附件',draft_attachment_add:'添加发件附件',draft_attachment_remove:'移除发件附件',draft_attachment_download:'下载草稿附件',outgoing_attachment_download:'下载发件附件',ai_policy_edit:'修改 AI 分类规则',rule_create:'创建规则',rule_edit:'修改规则',rule_delete:'删除规则',rule_apply:'自动执行规则',draft_create:'创建草稿',draft_edit:'保存修改',draft_submit:'提交审核',draft_approve:'审核通过',draft_reject:'审核退回',draft_withdraw:'撤回审核',draft_adopt:'接管草稿',draft_dispatch:'提交发件',draft_discard:'废弃草稿',ai_request:'请求AI分析',ai_start:'AI开始分析',ai_classify:'AI分类',ai_error:'AI分析失败',receive:'接收',merge:'去重合并',view:'查看',claim:'领取',assign:'分配',note:'内部留言',done:'完成',archive:'本地归档',trash:'旧版移至垃圾箱',legacy_trash_archive:'旧版垃圾箱迁入归档',restore:'恢复待处理',release:'释放',send_start:'开始发送',send_accepted:'邮箱接受发件请求',send_unknown:'发件结果待核实',send_resolve:'主管核实发件',attachment_download:'下载附件',login:'登录',logout:'退出',user_create:'创建用户',user_disable:'停用账户',user_enable:'启用账户',user_password_reset:'重置密码',password_change:'修改密码',totp_enable:'启用二步验证',totp_disable:'关闭二步验证',totp_recovery_refresh:'更新恢复码',account_authorize:'邮箱授权'};
+const states={open:'待处理 / 收件箱',mine:'我的任务',drafts:'草稿箱',review:'待审核',out:'发件记录',done:'已处理',archived:'已归档（本地）',all:'全部邮件',audit:'操作记录',users:'用户管理',im:'即时通信',policy:'AI 分类规则',rules:'邮件自动处理规则'};
+const actNames={template_create:"创建邮件模板",template_edit:"修改邮件模板",template_disable:"停用邮件模板",template_select:"选用邮件模板",browser_upload_start:'开始浏览器分片上传',browser_upload_cancel:'取消浏览器上传',preview_cache_clear:'清理预览缓存',attachment_preview:'预览收件附件',draft_attachment_preview:'预览草稿附件',outgoing_attachment_preview:'预览发件附件',outlook_remote_draft:'创建 Outlook 远端草稿',outlook_upload_resume:'继续 Outlook 附件上传',send_upload_paused:'附件上传暂停',draft_attachment_forward:'继承原邮件附件',draft_attachment_add:'添加发件附件',draft_attachment_remove:'移除发件附件',draft_attachment_download:'下载草稿附件',outgoing_attachment_download:'下载发件附件',ai_policy_edit:'修改 AI 分类规则',rule_create:'创建规则',rule_edit:'修改规则',rule_delete:'删除规则',rule_apply:'自动执行规则',draft_create:'创建草稿',draft_edit:'保存修改',draft_submit:'提交审核',draft_approve:'审核通过',draft_reject:'审核退回',draft_withdraw:'撤回审核',draft_adopt:'接管草稿',draft_dispatch:'提交发件',draft_discard:'废弃草稿',ai_request:'请求AI分析',ai_start:'AI开始分析',ai_classify:'AI分类',ai_error:'AI分析失败',receive:'接收',merge:'去重合并',view:'查看',claim:'领取',assign:'分配',note:'内部留言',done:'完成',archive:'本地归档',trash:'旧版移至垃圾箱',legacy_trash_archive:'旧版垃圾箱迁入归档',restore:'恢复待处理',release:'释放',send_start:'开始发送',send_accepted:'邮箱接受发件请求',send_unknown:'发件结果待核实',send_resolve:'主管核实发件',attachment_download:'下载附件',login:'登录',logout:'退出',im_grant:'即时通信授权',im_revoke:'即时通信撤权',user_create:'创建用户',user_disable:'停用账户',user_enable:'启用账户',user_password_reset:'重置密码',password_change:'修改密码',totp_enable:'启用二步验证',totp_disable:'关闭二步验证',totp_recovery_refresh:'更新恢复码',account_authorize:'邮箱授权'};
 const pn=p=>p==='gmail'?'Gmail':'Outlook';const dt=t=>t?new Date(t*1000).toLocaleString():'未知时间';const manager=()=>me.role!=='agent';
 async function api(path,method='GET',body,signal){let r=await fetch('/api'+path,{method,signal,headers:{'Content-Type':'application/json','X-Inbox-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok){let j=await r.json().catch(()=>({}));let e=Error(typeof j.detail==='string'?j.detail:'请求失败 '+r.status);e.status=r.status;throw e}return r.json()}
 function notice(s){$('notice').textContent=s;setTimeout(()=>{if($('notice').textContent===s)$('notice').textContent=''},6500)}
@@ -51,14 +51,15 @@ function mountBodySizing(el){
 function headerField(root,label,value,limit){let el=field(root,label,singleLineHeader(value),'textarea');el.className='mail-header-field';el.rows=1;el.wrap='soft';el.maxLength=limit;el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault()});return el}
 function normalizeHeaderField(el){const value=singleLineHeader(el.value);if(value!==el.value){const pos=el.selectionStart;el.value=value;if(typeof pos==='number')el.setSelectionRange(pos,pos)}fitHeaderField(el)}
 
-let authMode=null;
-async function boot(){authMode=await api('/auth-mode');try{me=await api('/me')}catch(e){me=null;if(authMode.mode==='sso'&&e.status===401){try{await api('/sso','POST',{});me=await api('/me')}catch(err){notice(err.message)}}} $('login').hidden=!!me;$('workspace').hidden=!me;$('logout').hidden=!me;const roleName=me?({admin:'管理员',supervisor:'主管',agent:'处理人员'}[me.role]||me.role):'';$('who').textContent=me?(me.name===roleName?me.name:me.name+' · '+roleName):'';layout?.loggedIn(!!me&&!me.must_change_password);window.SkyskiUI?.setUser(me?.id??null);stopEvents();$('verifyform').hidden=true;$('loginform').hidden=!!me||authMode.mode==='sso';$('sso-note').hidden=authMode.mode!=='sso'||!!me;$('logout').textContent=authMode.mode==='sso'?'返回管理中心':'退出';$('forced-password').hidden=!me?.must_change_password;if(!me)return;if(me.must_change_password){$('login').hidden=false;$('workspace').hidden=true;return}let nav=$('nav');nav.replaceChildren();for(let k of ['open','drafts','out','audit','users']){if((k==='audit'&&!manager())||(k==='users'&&me.role!=='admin'))continue;let v=({open:'收件箱',out:'已发送'})[k]||states[k];let b=button(v,()=>switchTo(k==='open'?(inboxModes.includes(mode)?mode:'open'):k));layout?.decorateNav(b,k,v);nav.append(b)}let filters=$('inbox-filters');filters.replaceChildren();for(let [k,label] of inboxFilters){let b=button(label,()=>switchTo(k));b.dataset.filter=k;filters.append(b)}$('advanced-settings').hidden=me.role!=='admin';$('automation-links').replaceChildren();if(me.role==='admin'){for(let [k,label] of [['policy','AI 分类规则'],['rules','邮件自动处理规则']]){$('automation-links').append(button(label,async()=>{await switchTo(k);if(mode===k)document.querySelector('.account-menu').open=false}))}}updateNavigation(mode);await loadAccounts();await loadList();startEvents();const link=new URLSearchParams(location.search),mid=Number(link.get('mail')),uid=Number(link.get('account'));if(mid>0&&uid===me.id){history.replaceState(null,'',location.pathname);await openNotifiedMail(mid)}}
+let authMode=null,imEnabled=false,imContact=null,imHistoryEpoch=0;
+async function boot(){authMode=await api('/auth-mode');try{me=await api('/me')}catch(e){me=null;if(authMode.mode==='sso'&&e.status===401){try{await api('/sso','POST',{});me=await api('/me')}catch(err){notice(err.message)}}} $('login').hidden=!!me;$('workspace').hidden=!me;$('logout').hidden=!me;const roleName=me?({admin:'管理员',supervisor:'主管',agent:'处理人员'}[me.role]||me.role):'';$('who').textContent=me?(me.name===roleName?me.name:me.name+' · '+roleName):'';layout?.loggedIn(!!me&&!me.must_change_password);window.SkyskiUI?.setUser(me?.id??null);stopEvents();$('verifyform').hidden=true;$('loginform').hidden=!!me||authMode.mode==='sso';$('sso-note').hidden=authMode.mode!=='sso'||!!me;$('logout').textContent=authMode.mode==='sso'?'返回管理中心':'退出';$('forced-password').hidden=!me?.must_change_password;if(!me)return;if(me.must_change_password){$('login').hidden=false;$('workspace').hidden=true;return}let nav=$('nav');nav.replaceChildren();imEnabled=!!(await api('/im/status').catch(()=>({enabled:false}))).enabled;if(mode==='im'&&!imEnabled)mode='open';for(let k of ['open','drafts','out',...(imEnabled?['im']:[]),'audit','users']){if((k==='audit'&&!manager())||(k==='users'&&me.role!=='admin'))continue;let v=({open:'收件箱',out:'已发送'})[k]||states[k];let b=button(v,()=>switchTo(k==='open'?(inboxModes.includes(mode)?mode:'open'):k));layout?.decorateNav(b,k,v);nav.append(b)}let filters=$('inbox-filters');filters.replaceChildren();for(let [k,label] of inboxFilters){let b=button(label,()=>switchTo(k));b.dataset.filter=k;filters.append(b)}$('advanced-settings').hidden=me.role!=='admin';$('automation-links').replaceChildren();if(me.role==='admin'){for(let [k,label] of [['policy','AI 分类规则'],['rules','邮件自动处理规则']]){$('automation-links').append(button(label,async()=>{await switchTo(k);if(mode===k)document.querySelector('.account-menu').open=false}))}}updateNavigation(mode);await loadAccounts();await loadList();startEvents();const link=new URLSearchParams(location.search),mid=Number(link.get('mail')),uid=Number(link.get('account'));if(mid>0&&uid===me.id){history.replaceState(null,'',location.pathname);await openNotifiedMail(mid)}}
 async function loadAccounts(){accounts=await api('/accounts');let a=$('accounts');a.replaceChildren();for(let p of ['gmail','outlook']){let v=accounts[p];a.append(E('strong',pn(p)+(p==='gmail'?'（默认）':'')),E('div',v.address||'未连接','muted'),E('div',({ok:'同步正常',error:'同步异常',not_connected:'未同步'}[v.state]||v.state)+(v.error?' · '+v.error:''),'muted'));if(me.role==='admin'&&v.configured){let l=E('a',v.address?'重新授权':'连接邮箱');l.href='/oauth/'+p+'/start';a.append(l)}}}
 async function switchTo(k){
- if(!await leaveEditor())return;++viewEpoch;mode=k;selected=null;layout?.reset();updateNavigation(k);$('detail').replaceChildren(emptyReading());if(layout)delete $('detail').dataset.view;await loadList();if(mode!==k)return;if(k==='policy')await showPolicy();if(k==='rules')await showRuleForm();
+ if(!await leaveEditor())return;++viewEpoch;mode=k;selected=null;imContact=null;++imHistoryEpoch;layout?.reset();updateNavigation(k);$('detail').replaceChildren(emptyReading());if(layout)delete $('detail').dataset.view;await loadList();if(mode!==k)return;if(k==='policy')await showPolicy();if(k==='rules')await showRuleForm();
 }
 async function loadList(){
  if(!me)return;const k=mode,ticket=++listEpoch,valid=()=>ticket===listEpoch&&mode===k;const l=$('list');$('viewtitle').textContent=inboxModes.includes(k)?'统一收件箱':states[k];updateNavigation(k);
+ if(k==='im'){await loadIMList(l,valid);return}
  if(k==='policy'){l.replaceChildren(E('p','仅管理员可修改。新任务使用最新分类规则；历史结果保持原分类名称。','muted list-empty'));if(layout)$('listcount').textContent='';return}
  if(k==='rules'){let rows=await api('/rules');if(!valid())return;l.replaceChildren(button('新建处理规则',()=>showRuleForm(),'primary'));for(let r of rows)l.append(button((r.enabled?'启用':'停用')+' · '+r.order+' · '+r.name+' · '+(r.phase==='ai'?'AI 分析后':'收件时'),()=>showRuleForm(r),'mailrow'));listCount(rows.length);return}
  if(k==='drafts'||k==='review'){let rows=await api('/drafts');if(!valid())return;rows=rows.filter(x=>k==='review'?x.state==='pending':x.state!=='discarded');l.replaceChildren();for(let x of rows)l.append(button((x.subject||'（无主题）')+' · '+draftState(x)+' · '+(x.owner_name||'待领取')+(x.origin==='ai'?' · AI':''),()=>showDraft(x.id),'mailrow'));listCount(rows.length);return}
@@ -506,3 +507,126 @@ function selectField(root,label,options,value){let el=field(root,label,'','selec
 function checkField(root,label,value){let l=E('label',label,'checkfield'),el=E('input');el.type='checkbox';el.checked=!!value;l.prepend(el);root.append(l);return el}
 async function showPolicy(){if(!await leaveEditor())return;let cfg=await api('/ai-policy'),d=$('detail');if(mode!=='policy')return;readLayout('policy');d.replaceChildren(backButton(),E('h2','自定义 AI 分类规则'),E('p','代码须为小写英文字母开头，可包含数字和下划线。分类说明仅用于 AI 分类；必须保留 other。','muted'));let area=E('div'),rows=[];d.append(area);function add(c={key:'',label:'',description:''}){let block=E('section','','ruleblock');area.append(block);let key=field(block,'分类代码',c.key),label=field(block,'显示名称',c.label),desc=field(block,'分类判断说明',c.description,'textarea');desc.rows=2;let row={key,label,desc};rows.push(row);block.append(button('移除此分类',()=>{rows=rows.filter(x=>x!==row);block.remove()}))}cfg.categories.forEach(add);d.append(button('添加分类',()=>add()),button('保存分类规则',async()=>{let r=await api('/ai-policy','PUT',{revision:cfg.revision,categories:rows.map(x=>({key:x.key.value.trim(),label:x.label.value.trim(),description:x.desc.value.trim()}))});cfg.revision=r.revision;notice('分类规则已保存 · V'+r.revision)},'primary'))}
 async function showRuleForm(r=null){if(!await leaveEditor())return;let users=await api('/users'),d=$('detail');if(mode!=='rules')return;readLayout('rule:'+(r?.id||'new'));d.replaceChildren(backButton(),E('h2',r?'编辑规则 #'+r.id:'新建邮件处理规则'),E('p','规则按执行顺序从小到大运行。仅处理新导入的去重邮件或新完成的 AI 分析；不会自动发件或删除邮件。','muted'));let name=field(d,'规则名称',r?.name||''),enabled=checkField(d,'启用',r?.enabled??true),phase=selectField(d,'触发时机',[['incoming','收件时'],['ai','AI 分析后']],r?.phase||'incoming'),order=field(d,'执行顺序（数值越小越先执行）',r?.order??100);order.type='number';order.min=0;let match=selectField(d,'条件关系',[['all','全部满足'],['any','任意满足']],r?.match||'all'),area=E('div'),rows=[];d.append(area);function add(c={field:'subject',op:'contains',value:''}){let block=E('section','','ruleblock');area.append(block);let f=selectField(block,'匹配字段',[['sender','发件人'],['subject','主题'],['body','正文'],['category','AI 分类代码（仅 AI 分析后）'],['ai_priority','AI 优先级 low/normal/high（仅 AI 分析后）']],c.field),op=selectField(block,'判断方式',[['contains','包含'],['equals','等于'],['not_contains','不包含']],c.op),v=field(block,'匹配文字',c.value);let row={f,op,v};rows.push(row);block.append(button('移除条件',()=>{rows=rows.filter(x=>x!==row);block.remove()}))}(r?.conditions||[{field:'subject',op:'contains',value:''}]).forEach(add);d.append(button('添加条件',()=>add()),E('h3','匹配后的操作'));let tag=field(d,'添加标签（留空表示不添加）',r?.effects.tag||''),priority=selectField(d,'规则优先级',[['','不设置'],['high','高'],['normal','普通'],['low','低']],r?.effects.priority||''),assign=selectField(d,'分配负责人（不覆盖已有负责人）',[['','不分配'],...users.map(u=>[String(u.id),u.name])],String(r?.effects.assign_to??'')),archive=checkField(d,'本地归档（仅未分配且没有草稿或发件记录的邮件）',r?.effects.archive),stop=checkField(d,'匹配后停止本阶段后续规则',r?.stop);d.append(button('保存规则',async()=>{let v={name:name.value.trim(),enabled:enabled.checked,phase:phase.value,order:Number(order.value),match:match.value,conditions:rows.map(x=>({field:x.f.value,op:x.op.value,value:x.v.value.trim()})),effects:{tag:tag.value.trim(),priority:priority.value,assign_to:assign.value?Number(assign.value):null,archive:archive.checked},stop:stop.checked};let result=await api(r?'/rules/'+r.id:'/rules',r?'PUT':'POST',r?{...v,revision:r.revision}:v);notice('规则已保存');await loadList();await showRuleForm({id:r?.id||result.id,revision:result.revision,...v})},'primary'));if(r)d.append(button('删除规则',async()=>{if(!confirm('删除规则？历史执行记录仍保留。'))return;await api('/rules/'+r.id+'/delete','POST',{revision:r.revision});await loadList();await showRuleForm()}))}
+
+
+// Instant messaging shares the existing authenticated workspace and theme.
+const imPlatform=p=>({escargot:'Escargot',crosstalk:'CrossTalk',telegram:'Telegram'})[p]||p;
+const imStatus=s=>({pending:'排队中',sending:'发送中',sent:'已获投递确认',failed:'发送失败',unknown:'结果未知，请勿直接重发',cancelled:'已取消'})[s]||s;
+const sameIM=(a,b)=>!!a&&!!b&&a.platform===b.platform&&a.address===b.address;
+async function loadIMList(root,valid){
+  let result;
+  try{result=await api('/im/contacts')}catch(e){
+    if(!valid())return;
+    root.replaceChildren(E('p',e.message,'muted list-empty'));$('listcount').textContent='';
+    if(e.status===401){endSession();return}
+    if(e.status===403||e.status===404){imContact=null;++imHistoryEpoch;++viewEpoch;$('detail').replaceChildren(E('p','即时通信权限不可用。'))}
+    else if(imContact){const status=$('im-feedback');if(status)status.textContent='暂时无法验证权限或刷新消息。'}
+    if(me?.role==='admin')root.append(button('管理即时通信权限',()=>showIMAdmin(),'mailrow'));
+    return;
+  }
+  if(!valid())return;
+  const rows=result.contacts||[];
+  root.replaceChildren();
+  if(me.role==='admin')root.append(button('管理即时通信权限',()=>showIMAdmin(),'mailrow'));
+  for(const item of rows){
+    const b=button(imPlatform(item.platform)+' · '+item.address,()=>showIMContact(item),'mailrow');
+    if(sameIM(imContact,item))b.setAttribute('aria-current','true');
+    root.append(b);
+  }
+  listCount(rows.length);
+  if(!rows.length)root.append(E('p','暂无已授权联系人，请联系所有者。','muted list-empty'));
+  if(imContact){
+    if(!rows.some(x=>sameIM(x,imContact))){
+      imContact=null;++imHistoryEpoch;++viewEpoch;
+      $('detail').replaceChildren(E('p','联系人授权已撤销或已停用。'));layout?.list(true);
+    }else await refreshIMHistory(imContact);
+  }else if(!$('detail').querySelector('.im-admin')){
+    $('detail').replaceChildren(E('h2','即时通信'),E('p','从左侧选择联系人。消息由 MSN Bridge 转发。','muted'));
+  }
+}
+async function refreshIMHistory(contact){
+  const epoch=viewEpoch,ticket=++imHistoryEpoch,uid=me?.id;
+  const current=()=>mode==='im'&&epoch===viewEpoch&&ticket===imHistoryEpoch&&me?.id===uid&&sameIM(imContact,contact);
+  try{
+    const history=await api('/im/history','POST',{...contact,limit:50});
+    if(!current())return;
+    const log=$('im-history');if(!log)return;
+    const rows=[...(history.incoming||[]).map(x=>({...x,direction:'incoming'})),...(history.outgoing||[]).map(x=>({...x,direction:'outgoing'}))];
+    rows.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||(a.id||a.job)-(b.id||b.job));
+    const atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<50;
+    log.replaceChildren();
+    for(const x of rows){
+      const bubble=E('article','','im-message '+x.direction);
+      bubble.append(E('div',x.direction==='incoming'?(x.nickname||contact.address):'我 · '+imStatus(x.status),'muted'),E('div',x.body,'im-text'),E('div',x.created_at+' UTC','muted'));
+      log.append(bubble);
+    }
+    if(!rows.length)log.append(E('p','暂无消息记录。','muted'));
+    if(atEnd)log.scrollTop=log.scrollHeight;
+  }catch(e){
+    if(!current())return;
+    if(e.status===401){endSession();return}
+    if(e.status===403||e.status===404){
+      imContact=null;++viewEpoch;
+      $('detail').replaceChildren(E('p','即时通信权限已失效。'));layout?.list(true);
+    }else{const f=$('im-feedback');if(f)f.textContent='历史消息刷新失败：'+e.message}
+  }
+}
+async function showIMContact(item){
+  if(!await leaveEditor()||mode!=='im')return;
+  const contact={platform:item.platform,address:item.address};
+  imContact=contact;const epoch=++viewEpoch,uid=me.id;selected=null;
+  const current=()=>mode==='im'&&viewEpoch===epoch&&me?.id===uid&&sameIM(imContact,contact);
+  readLayout('im:'+contact.platform+':'+contact.address);
+  const d=$('detail'),log=E('div','','im-history'),panel=E('section','','im-compose');
+  log.id='im-history';log.setAttribute('aria-label','即时消息历史');log.setAttribute('role','log');
+  const input=field(panel,'即时消息','','textarea');input.id='im-message';input.maxLength=4000;input.rows=3;
+  const feedback=E('p','','muted');feedback.id='im-feedback';feedback.setAttribute('role','status');
+  let sending=false;
+  const send=button('发送消息',async()=>{
+    if(!current()||sending||!input.value.trim())return;
+    sending=true;send.disabled=true;input.disabled=true;
+    try{
+      await api('/im/send','POST',{...contact,body:input.value});
+      if(!current())return;
+      input.value='';feedback.textContent='已加入发送队列，尚未确认投递。';
+      await refreshIMHistory(contact);
+    }catch(e){
+      if(!current())return;
+      feedback.textContent=e.message+'；请先刷新记录确认结果，不要直接重发。';
+      if(e.status===403||e.status===401)await refreshIMHistory(contact);
+    }finally{sending=false;send.disabled=false;input.disabled=false}
+  },'primary');
+  panel.append(send,feedback);
+  d.replaceChildren(backButton(),E('h2',imPlatform(contact.platform)+' · '+contact.address),button('刷新消息',()=>refreshIMHistory(contact)),log,panel);
+  await refreshIMHistory(contact);
+}
+async function showIMAdmin(){
+  if(!await leaveEditor()||mode!=='im'||me?.role!=='admin')return;
+  imContact=null;++imHistoryEpoch;const epoch=++viewEpoch,uid=me.id;
+  const current=()=>mode==='im'&&viewEpoch===epoch&&me?.id===uid&&me.role==='admin';
+  readLayout('im:admin');
+  const d=$('detail'),panel=E('section','','im-admin');
+  d.replaceChildren(backButton(),panel);
+  panel.append(E('h2','管理即时通信权限'),E('p','权限独立于邮件角色。授权对象及联系人必须已经存在。','muted'));
+  let users,contacts;
+  try{[users,contacts]=await Promise.all([api('/im/admin/users'),api('/im/admin/contacts')])}
+  catch(e){if(current())panel.append(E('p',e.message,'muted'));return}
+  if(!current())return;
+  const rows=contacts.contacts||[];
+  const person=selectField(panel,'Email 用户',[['','请选择用户'],...(users.users||[]).map(u=>[String(u.id),u.name+(u.active?'':'（已停用）')])],'');
+  const target=selectField(panel,'即时通信联系人',[['','请选择联系人'],...rows.map((x,i)=>[String(i),imPlatform(x.platform)+' · '+x.address+(x.enabled?'':'（未启用）')])],'');
+  const operation=selectField(panel,'权限操作',[['grant','授权'],['revoke','撤权']],'grant');
+  const feedback=E('p','','muted');feedback.setAttribute('role','status');
+  const save=button('保存即时通信权限',async()=>{
+    if(!current()||!person.value||target.value===''){feedback.textContent='请选择用户和联系人。';return}
+    const row=rows[Number(target.value)];if(!row)return;
+    const allowed=operation.value==='grant';
+    save.disabled=true;
+    try{
+      await api('/im/admin/grant','POST',{user_id:Number(person.value),platform:row.platform,address:row.address,allowed});
+      if(current()){feedback.textContent=allowed?'即时通信授权已保存。':'即时通信权限已撤销。';await loadList()}
+    }catch(e){if(current())feedback.textContent=e.message}
+    finally{save.disabled=false}
+  },'primary');
+  panel.append(save,feedback);
+}

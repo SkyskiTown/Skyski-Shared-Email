@@ -8,3 +8,6 @@ New API: GET /api/im/status and /api/im/contacts; POST /api/im/history (platform
 
 ## Native launcher regression
 Run 50037493293 and recipient/appearance run 50037493513 exposed a missing Windows native .env allowlist update for the four new IM variables. SSO and Docker jobs succeeded. The fix explicitly adds only those four names, preserves strict unknown/duplicate rejection and legacy configs, and adds a regression test including clearing inherited stale settings. Full regression required again; no claims of pass until CI completes.
+
+## Email workspace UI (development)
+When enabled, the authenticated workspace adds an IM navigation entry with contact list, history, text composition, refresh and queued/confirmed/unknown delivery labels. It uses existing light/dark styles, responsive layout and session protection. Owner can select an Email user and registered contact to grant/revoke. Existing mail navigation remains unchanged when disabled. Browser regression uses mocked bridge API replies while retaining the real Email session and workspace. The grant list, live status, IM notifications, durable deactivation cancellation and cross-container transport are still pending. History refresh uses the existing workspace refresh interval (or manual refresh); no real-time push claim. Current changes require full CI before acceptance.

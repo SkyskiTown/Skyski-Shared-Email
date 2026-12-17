@@ -37,6 +37,45 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             expect(page.locator('#detail [role=status]')).to_contain_text('附件已保存',timeout=15000)
             page.get_by_role('button',name='查看 / 管理附件',exact=True).click();expect(page.get_by_role('link',name='resume.bin',exact=True)).to_be_visible()
             page.get_by_label('正文',exact=True).fill('提交前内容');page.get_by_role('button',name='保存并提交审核',exact=True).click();expect(page.locator('#detail')).to_contain_text('待审核');expect(page.locator('#detail pre').first).to_have_text('提交前内容')
+            # Mock only the bridge-side API responses; existing Email login and workspace stay real.
+            expect(page.get_by_role('button',name='即时通信',exact=True)).to_have_count(0)
+            sent=[];grants=[]
+            peer={'platform':'escargot','address':'peer@example.invalid'}
+            def im_response(route):
+                import json
+                path=route.request.url.split('/api/im/',1)[1]
+                if path=='status':result={'enabled':True}
+                elif path=='contacts':result={'contacts':[peer]}
+                elif path=='history':result={'incoming':[{'id':1,'nickname':'Peer','body':'<script>test</script>','created_at':'2026-01-01 00:00:00'}],'outgoing':[{'job':7,'body':x['body'],'status':'pending','created_at':'2026-01-01 00:00:01'} for x in sent]}
+                elif path=='send':
+                    sent.append(route.request.post_data_json);result={'job':7,'status':'pending'}
+                elif path=='admin/users':result={'users':[{'id':1,'name':'admin','active':1}]}
+                elif path=='admin/contacts':result={'contacts':[dict(peer,enabled=True)]}
+                elif path=='admin/grant':
+                    grants.append(route.request.post_data_json);result={'updated':True}
+                else:raise AssertionError(path)
+                route.fulfill(status=202 if path=='send' else 200,content_type='application/json',body=json.dumps(result))
+            page.route('**/api/im/**',im_response)
+            page.reload()
+            page.get_by_role('button',name='即时通信',exact=True).click()
+            page.get_by_role('button',name='Escargot · peer@example.invalid',exact=True).click()
+            expect(page.locator('#im-history')).to_contain_text('<script>test</script>')
+            assert page.locator('#im-history script').count()==0
+            page.get_by_label('即时消息',exact=True).fill('测试即时消息')
+            page.get_by_role('button',name='发送消息',exact=True).click()
+            expect(page.locator('#im-history')).to_contain_text('排队中')
+            assert sent==[dict(peer,body='测试即时消息')]
+            page.get_by_role('button',name='‹ 返回列表',exact=True).click()
+            page.get_by_role('button',name='管理即时通信权限',exact=True).click()
+            page.get_by_label('Email 用户',exact=True).select_option('1')
+            page.get_by_label('即时通信联系人',exact=True).select_option('0')
+            page.get_by_role('button',name='保存即时通信权限',exact=True).click()
+            expect(page.locator('.im-admin [role=status]')).to_contain_text('授权已保存')
+            assert grants==[dict(peer,user_id=1,allowed=True)]
+            page.get_by_label('权限操作',exact=True).select_option('revoke')
+            page.get_by_role('button',name='保存即时通信权限',exact=True).click()
+            expect(page.locator('.im-admin [role=status]')).to_contain_text('权限已撤销')
+            assert grants[-1]==dict(peer,user_id=1,allowed=False)
             assert not errors,errors
             browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush and browser upload resume passed')
     finally:srv.terminate();srv.wait(timeout=10)
