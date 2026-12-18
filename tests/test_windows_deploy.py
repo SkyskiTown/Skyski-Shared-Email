@@ -48,7 +48,12 @@ def test_native_lifecycle(project):
     state = root / 'data' / 'server-state.json'
     log = root / 'test.log'
     with log.open('w') as output:
-        server = subprocess.Popen([sys.executable, 'windows_deploy.py', 'start', '--no-browser'], cwd=root, stdout=output, stderr=output, env={**__import__('os').environ,'PYTHONIOENCODING':'utf-8'})
+        # Test-only thread diagnostics, including blocked SQLite calls and
+        # event-loop stalls. Never dump request values or change the timeouts.
+        probe = ("import faulthandler,runpy; "
+                 "faulthandler.dump_traceback_later(2,repeat=True); "
+                 "runpy.run_path('windows_deploy.py',run_name='__main__')")
+        server = subprocess.Popen([sys.executable, '-u', '-c', probe, 'start', '--no-browser'], cwd=root, stdout=output, stderr=output, env={**os.environ,'PYTHONIOENCODING':'utf-8'})
         try:
             for _ in range(100):
                 if server.poll() is not None: pytest.fail(log.read_text(encoding='utf-8'))
@@ -59,21 +64,26 @@ def test_native_lifecycle(project):
             duplicate = command(root, 'start')
             assert duplicate.returncode != 0 and 'Another instance' in duplicate.stderr
             base = f'http://localhost:{port}'
-            with urllib.request.urlopen(base, timeout=5) as r: assert r.status == 200
+            # Loopback HTTP must not accidentally use a runner's proxy.
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(base, timeout=5) as r: assert r.status == 200
             request = urllib.request.Request(base+'/api/login', data=b'{"name":"admin","password":"password-test-123"}', headers={'Content-Type':'application/json','X-Inbox-Request':'1','Origin':base})
-            with urllib.request.urlopen(request, timeout=5) as r:
+            with opener.open(request, timeout=5) as r:
                 assert r.status == 200 and 'sid=' in r.headers['Set-Cookie']
                 sid=r.headers['Set-Cookie'].split(';',1)[0]
+                assert json.load(r)['ok'] is True
+            with opener.open(urllib.request.Request(base+'/api/me',headers={'Cookie':sid}),timeout=5) as r:
+                assert r.status==200 and json.load(r)['role']=='admin'
             # Keep a genuine SSE connection open during shutdown. The service must
             # close it gracefully instead of waiting for the 60-second drain limit.
             event_req=urllib.request.Request(base+'/api/events',headers={'Cookie':sid})
             with contextlib.ExitStack() as streams:
                 # Exercise multiple real idle streams and an abruptly closed peer.
-                abandoned=urllib.request.urlopen(event_req,timeout=5)
+                abandoned=opener.open(event_req,timeout=5)
                 try:assert b'event: change' in abandoned.readline()
                 finally:abandoned.close()
                 for _ in range(3):
-                    stream=streams.enter_context(urllib.request.urlopen(event_req,timeout=5))
+                    stream=streams.enter_context(opener.open(event_req,timeout=5))
                     assert b'event: change' in stream.readline()
                 started=time.monotonic()
                 result=command(root, 'stop')
@@ -84,6 +94,11 @@ def test_native_lifecycle(project):
             assert 'not running' in command(root, 'status').stdout
             assert not state.exists()
             assert (root/'data'/'token.key').read_bytes() == key
+        except BaseException:
+            # pytest captures this on failure in both source and extracted ZIP runs.
+            print("Native service diagnostic log (synthetic test account):")
+            print(log.read_text(encoding='utf-8',errors='replace'))
+            raise
         finally:
             if server.poll() is None:
                 server.terminate(); server.wait(timeout=10)

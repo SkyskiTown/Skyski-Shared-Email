@@ -397,3 +397,60 @@ def test_im_invalid_version_fails_closed(env,monkeypatch):
         monkeypatch.setattr(im,"call",bridge)
         assert post(admin,"/api/im/admin/grant",grant).status_code==503
         assert calls==["/v1/admin/grant-version"]
+
+
+@pytest.mark.parametrize("change",["disable","reset","unchanged"])
+def test_login_does_not_hold_writer_lock_during_password_hash(env,monkeypatch,change):
+    # Exercise the exact production login function with two separate connections.
+    # The hash deliberately blocks; a concurrent writer must complete before it
+    # is released. No sleep-based ordering and no relaxed password verification.
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from fastapi import Response,HTTPException
+    _,agent,_,_=env
+    target=uid(agent)
+    original=a.pw
+    replacement=original(NEW)
+    hashing=threading.Event()
+    release=threading.Event()
+    def slow_hash(password,salt=None):
+        hashing.set()
+        if not release.wait(5):
+            raise AssertionError("Concurrent writer did not complete during hash")
+        return original(password,salt)
+    monkeypatch.setattr(a,"pw",slow_hash)
+    def login():
+        response=Response()
+        try:
+            result=sec.login(a,"agent-one",PW,response)
+        except HTTPException as exc:
+            return exc.status_code,response.headers.get("set-cookie")
+        assert result["ok"]
+        return 200,response.headers.get("set-cookie")
+    def mutate():
+        with a.db() as c:
+            c.execute("PRAGMA busy_timeout=1000")
+            c.execute("BEGIN IMMEDIATE")
+            if change=="disable":
+                c.execute("UPDATE users SET active=0 WHERE id=?",(target,))
+                sec.revoke(c,target)
+            elif change=="reset":
+                c.execute("UPDATE users SET password=? WHERE id=?",(replacement,target))
+                sec.revoke(c,target)
+            else:
+                # An unrelated writer must also be able to make progress.
+                c.execute("UPDATE users SET name=name WHERE id=?",(target,))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        future=pool.submit(login)
+        try:
+            assert hashing.wait(3)
+            pool.submit(mutate).result(timeout=3)
+        finally:
+            release.set()
+        status,cookie=future.result(timeout=5)
+    if change=="unchanged":
+        assert status==200 and cookie and "sid=" in cookie
+    else:
+        assert (status,cookie)==(401,None)
+        with a.db() as c:
+            assert c.execute("SELECT count(*) FROM sessions WHERE user_id=?",(target,)).fetchone()[0]==0

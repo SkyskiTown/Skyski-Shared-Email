@@ -58,13 +58,20 @@ def issue_session(c,a,u,resp,subject=None):
     return {'ok':True,'must_change_password':subject is None and bool(u['must_change_password'])}
 def login(a,name,password,resp):
     if a.MFA_MODE=='sso':raise HTTPException(403,'请通过 Skyski Console 登录')
+    # Read a credential snapshot, then release the database before the
+    # expensive password hash. Invalid credentials need no writer lock.
     with a.db() as c:
-        # Serialize password verification with disable/reset; never issue a session using stale credentials.
+        snapshot=c.execute('SELECT id,password FROM users WHERE name=? AND active=1',(name,)).fetchone()
+    salt=snapshot['password'].split(':')[0] if snapshot else '0'*32
+    valid=hmac.compare_digest(a.pw(password,salt),snapshot['password'] if snapshot else 'invalid')
+    if not valid or snapshot is None:raise HTTPException(401,'用户名或密码错误')
+    with a.db() as c:
+        # Re-read the account under the same write lock used by disable/reset.
+        # A changed password or inactive account must never receive a session.
         c.execute('BEGIN IMMEDIATE')
-        u=c.execute('SELECT * FROM users WHERE name=? AND active=1',(name,)).fetchone()
-        salt=u['password'].split(':')[0] if u else '0'*32
-        valid=hmac.compare_digest(a.pw(password,salt),u['password'] if u else 'invalid')
-        if not valid:raise HTTPException(401,'用户名或密码错误')
+        u=c.execute('SELECT * FROM users WHERE id=? AND name=? AND active=1',(snapshot['id'],name)).fetchone()
+        if u is None or not hmac.compare_digest(u['password'],snapshot['password']):
+            raise HTTPException(401,'用户名或密码错误')
         if a.MFA_MODE=='local' and u['totp_secret']:
             token=secrets.token_urlsafe(32);now=time.time()
             c.execute('DELETE FROM login_challenges WHERE expires<? OR user_id=?',(now,u['id']))

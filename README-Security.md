@@ -54,3 +54,6 @@
 ## 固定双邮箱与唯一所有者 (开发版)
 
 仅允许授权 skyskitown@gmail.com (默认发件) 和 skyskitown@outlook.com. 首次授权及重新授权均核对服务商返回的真实邮箱地址, 不允许绑定个人邮箱或其他邮箱. 唯一管理员是邮箱所有者; 主管和处理人员可按原业务流程处理及审核邮件, 但不能启动 OAuth、完成回调或创建第二个管理员. OAuth 密码仅应由所有者在 Google/Microsoft 官方页面输入, 不交给工作人员或本系统. OAuth 令牌使用服务器 token.key 加密, API 不返回令牌或 OAuth 客户端密钥. OAuth 状态与发起的登录会话绑定, 旧会话和其他账号不能使用. 现有错误邮箱或多管理员数据库会拒绝启动; 升级前必须完整备份, 由可信服务器所有者核对迁移, 不自动删除邮件或账户. Console 模式应将唯一邮件管理员 ID 显式绑定到唯一 Console 管理员的身份标识. 普通人员不得持有服务器、数据库、token.key、.env 或邮箱服务商的管理权限. 当前无网页解绑入口; 所有者可在服务商账户设置撤销授权. 不应将真实密码或令牌提交到仓库或 CI. 真实服务商授权、实际发送、外部推送以及已经开始执行的请求的撤销边界需生产环境验证.
+
+## Login lock audit (2026-12-18)
+Password verification now runs outside the SQLite write transaction. The final transaction re-reads the same active account and compares the unchanged credential hash before creating a session or TOTP challenge. Concurrent disable/reset cannot issue a session from a stale credential; a concurrent unrelated writer can progress during hashing. Three deterministic concurrent regression cases added. This reduces write-lock contention but is not yet a confirmed diagnosis of Windows packaged login timeout in run 50194242392. No password-hash parameters, rate limits or login test deadlines weakened.
