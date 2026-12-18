@@ -1,9 +1,10 @@
 """Real Console + real Shared Email + Nginx TLS + Chromium; isolated data, no live mail.
 The Console snapshot is pinned and verified byte-for-byte before use.
 """
-import base64,hashlib,json,os,secrets,shutil,socket,subprocess,sys,tempfile,threading,time
+import base64,hashlib,json,os,secrets,shutil,subprocess,sys,tempfile,time
 from pathlib import Path
-import httpx,uvicorn
+import httpx
+from sso_ports import reserve_listener,start
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from playwright.sync_api import sync_playwright,expect
@@ -16,18 +17,6 @@ from console import Store,create_app
 from deploy.render_nginx import render
 C='https://console.skyski.test'; E='https://email.skyski.test'
 PW='console-integration-password-12345'
-
-def port():
-    with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
-
-def start(app,p):
-    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=p,log_level='error',access_log=False))
-    t=threading.Thread(target=server.run,daemon=True);t.start()
-    for _ in range(200):
-        if server.started:return server,t
-        if not t.is_alive():break
-        time.sleep(.05)
-    raise RuntimeError('Actual application server failed to start')
 
 def login(page,name,code):
     expect(page.locator('#login')).to_be_visible()
@@ -59,7 +48,10 @@ def main():
         assert hashlib.sha1(('blob '+str(len(data))+'\0').encode()+data).hexdigest()==expected,name
     print('Verified exact Console snapshot:',source['commit'],flush=True)
     out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='skyski-joint-') as temp:
+    with (tempfile.TemporaryDirectory(prefix='skyski-joint-') as temp,
+          reserve_listener() as console_listener,
+          reserve_listener() as mail_listener,
+          reserve_listener() as nginx_reservation):
         d=Path(temp);d.chmod(0o755)
         key=secrets.token_urlsafe(32);proof=secrets.token_urlsafe(32)
         store=Store(d/'console','skyski.test',key)
@@ -83,16 +75,20 @@ def main():
             mail.add_user(c,'邮件管理员',secrets.token_urlsafe(32),'admin')
             mail.add_user(c,'邮件处理员',secrets.token_urlsafe(32),'agent')
             assert [(r['id'],r['role']) for r in c.execute('SELECT id,role FROM users ORDER BY id')]==[(1,'admin'),(2,'agent')]
-        cp,mp,np=port(),port(),port()
+        cp,mp,np=(s.getsockname()[1] for s in (console_listener,mail_listener,nginx_reservation))
         servers=[];proc=None
         try:
-            servers.append(start(create_app(store),cp));servers.append(start(mail.app,mp))
+            servers.append(start(create_app(store),console_listener));servers.append(start(mail.app,mail_listener))
             subprocess.run(['openssl','req','-x509','-nodes','-newkey','rsa:2048','-days','1','-subj','/CN=console.skyski.test','-addext','subjectAltName=DNS:console.skyski.test,DNS:email.skyski.test','-keyout',str(d/'tls.key'),'-out',str(d/'tls.crt')],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             cert=x509.load_pem_x509_certificate((d/'tls.crt').read_bytes())
             spki=base64.b64encode(hashlib.sha256(cert.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).digest()).decode()
             config=render('skyski.test',key,str(d/'tls.crt'),str(d/'tls.key'),{'email.skyski.test':f'127.0.0.1:{mp}'},cp,listen=f'127.0.0.1:{np} ssl',email_gateway_key=proof)
             conf=d/'nginx.conf'
             conf.write_text(f'pid {d}/nginx.pid; error_log {d}/error.log; events {{ worker_connections 128; }} http {{ access_log off; {config} }}',encoding='utf-8')
+            # Nginx opens its own TCP listener. Hold its distinct port until
+            # proxy config validation/startup, without interfering with nginx -t.
+            # The two application sockets stay owned throughout.
+            nginx_reservation.close()
             subprocess.run(['nginx','-t','-c',str(conf),'-p',str(d)],check=True)
             proc=subprocess.Popen(['nginx','-c',str(conf),'-p',str(d),'-g','daemon off;'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             time.sleep(.3);assert proc.poll() is None

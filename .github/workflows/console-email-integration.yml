@@ -5,6 +5,8 @@ on:
     paths:
       - 'tests/fixtures/console/**'
       - 'tests/console_email_live.py'
+      - 'tests/sso_ports.py'
+      - 'tests/test_sso_ports.py'
       - '.github/workflows/console-email-integration.yml'
       - 'app.py'
       - 'account_security.py'
@@ -34,6 +36,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nginx openssl fonts-noto-cjk
           python -m playwright install --with-deps chromium
+      - name: Reserved socket regression
+        run: python -m unittest discover -s tests -p test_sso_ports.py -v
       - name: Real HTTPS joint browser test
         timeout-minutes: 5
         run: python tests/console_email_live.py joint-sso-artifacts
