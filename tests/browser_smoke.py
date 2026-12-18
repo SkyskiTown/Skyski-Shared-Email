@@ -37,24 +37,37 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             expect(page.locator('#detail [role=status]')).to_contain_text('附件已保存',timeout=15000)
             page.get_by_role('button',name='查看 / 管理附件',exact=True).click();expect(page.get_by_role('link',name='resume.bin',exact=True)).to_be_visible()
             page.get_by_label('正文',exact=True).fill('提交前内容');page.get_by_role('button',name='保存并提交审核',exact=True).click();expect(page.locator('#detail')).to_contain_text('待审核');expect(page.locator('#detail pre').first).to_have_text('提交前内容')
-            # Mock only the bridge-side API responses; existing Email login and workspace stay real.
+            # Mock only IM HTTP responses; existing Email login and other workspace features stay real.
+            # The production Bridge/Email permission contract is independently exercised by their joint CI.
             expect(page.get_by_role('button',name='即时通信',exact=True)).to_have_count(0)
-            sent=[];grants=[]
+            sent=[];grants=[];grant_attempts=[]
+            snapshot={'revision':7,'legacy':True}
             peer={'platform':'escargot','address':'peer@example.invalid'}
             def im_response(route):
                 import json
                 path=route.request.url.split('/api/im/',1)[1]
+                status=200
                 if path=='status':result={'enabled':True}
                 elif path=='contacts':result={'contacts':[peer]}
                 elif path=='history':result={'incoming':[{'id':1,'nickname':'Peer','body':'<script>test</script>','created_at':'2026-01-01 00:00:00'}],'outgoing':[{'job':7,'body':x['body'],'status':'pending','created_at':'2026-01-01 00:00:01'} for x in sent]}
                 elif path=='send':
-                    sent.append(route.request.post_data_json);result={'job':7,'status':'pending'}
+                    sent.append(route.request.post_data_json);result={'job':7,'status':'pending'};status=202
                 elif path=='admin/users':result={'users':[{'id':1,'name':'admin','active':1}]}
-                elif path=='admin/contacts':result={'contacts':[dict(peer,enabled=True)]}
+                elif path=='admin/contacts':
+                    result={'contacts':[dict(peer,enabled=True)]}
+                    if not snapshot['legacy']:result['revision']=snapshot['revision']
                 elif path=='admin/grant':
-                    grants.append(route.request.post_data_json);result={'updated':True}
+                    payload=route.request.post_data_json
+                    grant_attempts.append(payload)
+                    revision=payload.get('expected_revision')
+                    if type(revision) is not int or not 0<=revision<=9007199254740991:
+                        status=422;result={'detail':'Invalid revision'}
+                    elif revision!=snapshot['revision']:
+                        status=409;result={'detail':'Stale grant revision'}
+                    else:
+                        grants.append(payload);snapshot['revision']+=1;result={'updated':True}
                 else:raise AssertionError(path)
-                route.fulfill(status=202 if path=='send' else 200,content_type='application/json',body=json.dumps(result))
+                route.fulfill(status=status,content_type='application/json',body=json.dumps(result))
             page.route('**/api/im/**',im_response)
             page.reload()
             page.get_by_role('button',name='即时通信',exact=True).click()
@@ -68,6 +81,13 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             page.get_by_role('button',name='‹ 返回列表',exact=True).click()
             page.get_by_role('button',name='管理即时通信权限',exact=True).click()
             expect(page.get_by_role('heading',name='管理即时通信权限',exact=True)).to_be_visible()
+            # Old responses must fail closed; never render an actionable form.
+            expect(page.locator('.im-admin')).to_contain_text('即时通信授权版本不可用')
+            expect(page.get_by_role('button',name='保存即时通信权限',exact=True)).to_have_count(0)
+            assert grant_attempts==[]
+            snapshot['legacy']=False
+            page.get_by_role('button',name='‹ 返回列表',exact=True).click()
+            page.get_by_role('button',name='管理即时通信权限',exact=True).click()
             expect(page.locator('#im-grant-user')).to_be_visible()
             expect(page.get_by_role('combobox',name='Email 用户',exact=True)).to_have_count(1)
             expect(page.get_by_role('combobox',name='即时通信联系人',exact=True)).to_have_count(1)
@@ -75,13 +95,40 @@ with tempfile.TemporaryDirectory() as data, socket.socket() as sock:
             expect(page.locator('#im-grant-user option[value="1"]')).to_have_count(1)
             page.get_by_label('Email 用户',exact=True).select_option('1')
             page.get_by_label('即时通信联系人',exact=True).select_option('0')
-            page.get_by_role('button',name='保存即时通信权限',exact=True).click()
+            save=page.get_by_role('button',name='保存即时通信权限',exact=True)
+            refresh=page.get_by_role('button',name='刷新授权页面',exact=True)
+            save.click()
             expect(page.locator('.im-admin [role=status]')).to_contain_text('授权已保存')
-            assert grants==[dict(peer,user_id=1,allowed=True)]
+            assert grants==[dict(peer,user_id=1,allowed=True,expected_revision=7)]
+            expect(save).to_be_disabled()
+            expect(refresh).to_be_enabled()
+            refresh.click()
+            expect(page.get_by_label('Email 用户',exact=True)).to_have_value('')
+            page.get_by_label('Email 用户',exact=True).select_option('1')
+            page.get_by_label('即时通信联系人',exact=True).select_option('0')
             page.get_by_label('权限操作',exact=True).select_option('revoke')
-            page.get_by_role('button',name='保存即时通信权限',exact=True).click()
+            # Another owner action changes the revision after this form opens.
+            snapshot['revision']+=1
+            with page.expect_response(lambda r:r.url.endswith('/api/im/admin/grant') and r.request.method=='POST') as rejected:
+                save.click()
+            assert rejected.value.status==409
+            expect(page.locator('.im-admin [role=status]')).to_contain_text('授权状态已变化')
+            expect(save).to_be_disabled()
+            expect(refresh).to_be_enabled()
+            assert grant_attempts==[dict(peer,user_id=1,allowed=True,expected_revision=7),
+                                   dict(peer,user_id=1,allowed=False,expected_revision=8)]
+            assert len(grants)==1
+            refresh.click()
+            expect(page.get_by_label('Email 用户',exact=True)).to_have_value('')
+            page.get_by_label('Email 用户',exact=True).select_option('1')
+            page.get_by_label('即时通信联系人',exact=True).select_option('0')
+            page.get_by_label('权限操作',exact=True).select_option('revoke')
+            save.click()
             expect(page.locator('.im-admin [role=status]')).to_contain_text('权限已撤销')
-            assert grants[-1]==dict(peer,user_id=1,allowed=False)
+            expect(save).to_be_disabled()
+            assert grants==[dict(peer,user_id=1,allowed=True,expected_revision=7),
+                            dict(peer,user_id=1,allowed=False,expected_revision=9)]
+            assert grant_attempts==[grants[0],dict(peer,user_id=1,allowed=False,expected_revision=8),grants[1]]
             assert not errors,errors
             browser.close();print('Chromium: policy editor, rule editor, debounced autosave, navigation flush, submit flush and browser upload resume and IM send/grant/revoke passed')
     finally:srv.terminate();srv.wait(timeout=10)
