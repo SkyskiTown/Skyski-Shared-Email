@@ -85,7 +85,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -ra tests/test_windows_deploy.py tests/test_recipients.py tests/test_security.py tests/test_web_push.py
+          python -m pytest -ra tests/test_windows_deploy.py tests/test_recipients.py tests/test_security.py tests/test_web_push.py tests/test_console_revocations.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/build_packages.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

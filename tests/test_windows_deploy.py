@@ -195,7 +195,8 @@ def test_im_config_whitelist_and_legacy_upgrade(project):
     root, _ = project
     config = root / '.env'
     original = config.read_text(encoding='utf-8')
-    keys = ('BRIDGE_IM_ENABLED','BRIDGE_IM_PORT','BRIDGE_IM_GATEWAY_KEY','BRIDGE_IM_ADMIN_KEY')
+    keys = ('BRIDGE_IM_ENABLED','BRIDGE_IM_PORT','BRIDGE_IM_GATEWAY_KEY','BRIDGE_IM_ADMIN_KEY',
+            'SKYSKI_EMAIL_REVOCATION_KEY','SKYSKI_CONSOLE_REVOCATION_PORT')
     script = ("import json, os, windows_deploy as w; w.load_config(); "
               "print(json.dumps({k:os.environ.get(k) for k in "+repr(keys)+"}))")
     def read_settings():
@@ -204,15 +205,17 @@ def test_im_config_whitelist_and_legacy_upgrade(project):
                               env={**os.environ, **dict.fromkeys(keys,'stale')})
     r=read_settings()
     assert r.returncode==0,r.stderr
-    assert json.loads(r.stdout)==dict(zip(keys,('false','8765','','')))
+    assert json.loads(r.stdout)==dict(zip(keys,('false','8765','','','','')))
     custom=original.replace('BRIDGE_IM_ENABLED=false','BRIDGE_IM_ENABLED=true').replace(
         'BRIDGE_IM_PORT=8765','BRIDGE_IM_PORT=9876').replace(
         'BRIDGE_IM_GATEWAY_KEY=','BRIDGE_IM_GATEWAY_KEY='+'g'*48).replace(
-        'BRIDGE_IM_ADMIN_KEY=','BRIDGE_IM_ADMIN_KEY='+'a'*48)
+        'BRIDGE_IM_ADMIN_KEY=','BRIDGE_IM_ADMIN_KEY='+'a'*48).replace(
+        'SKYSKI_EMAIL_REVOCATION_KEY=','SKYSKI_EMAIL_REVOCATION_KEY='+'r'*48).replace(
+        'SKYSKI_CONSOLE_REVOCATION_PORT=','SKYSKI_CONSOLE_REVOCATION_PORT=8090')
     config.write_text(custom,encoding='utf-8')
     r=read_settings()
     assert r.returncode==0,r.stderr
-    assert json.loads(r.stdout)==dict(zip(keys,('true','9876','g'*48,'a'*48)))
+    assert json.loads(r.stdout)==dict(zip(keys,('true','9876','g'*48,'a'*48,'r'*48,'8090')))
     legacy='\n'.join(line for line in original.splitlines() if not line.startswith(tuple(k+'=' for k in keys)))+'\n'
     config.write_text(legacy,encoding='utf-8')
     r=read_settings()
