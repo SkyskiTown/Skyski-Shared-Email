@@ -57,3 +57,6 @@
 
 ## Login lock audit (2026-12-18)
 Password verification now runs outside the SQLite write transaction. The final transaction re-reads the same active account and compares the unchanged credential hash before creating a session or TOTP challenge. Concurrent disable/reset cannot issue a session from a stale credential; a concurrent unrelated writer can progress during hashing. Three deterministic concurrent regression cases added. This reduces write-lock contention but is not yet a confirmed diagnosis of Windows packaged login timeout in run 50194242392. No password-hash parameters, rate limits or login test deadlines weakened.
+
+## 即时通信授权页面版本 (开发版)
+Email 所有者管理页必须从 MSN Bridge 读取授权快照版本, 并在授权或撤权时提交同一版本. 旧版表单、缺少版本及版本冲突均拒绝, 不会自动重试或重新授权; 每次提交后须主动刷新页面重新核对. 即使其他用户的授权变更也可能使当前页面失效. 升级时先停止两端并备份数据, 更新 MSN Bridge 至支持 /v1/admin/grant-snapshot 的版本, 然后更新 Email; 旧 Bridge 或旧页面不能完成新授权. 不修改邮件角色或普通用户收发权限. Console 停用账户后的主动永久撤权仍待实现.

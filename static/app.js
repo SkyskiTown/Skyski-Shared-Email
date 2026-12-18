@@ -612,7 +612,11 @@ async function showIMAdmin(){
   try{[users,contacts]=await Promise.all([api('/im/admin/users'),api('/im/admin/contacts')])}
   catch(e){if(current())panel.append(E('p',e.message,'muted'));return}
   if(!current())return;
-  const rows=contacts.contacts||[];
+  const revision=contacts.revision;
+  if(!Number.isSafeInteger(revision)||revision<0||!Array.isArray(contacts.contacts)){
+    panel.append(E('p','即时通信授权版本不可用，请检查 MSN Bridge 版本。','muted'));return;
+  }
+  const rows=contacts.contacts;
   const person=selectField(panel,'Email 用户',[['','请选择用户'],...(users.users||[]).map(u=>[String(u.id),u.name+(u.active?'':'（已停用）')])],'');
   const target=selectField(panel,'即时通信联系人',[['','请选择联系人'],...rows.map((x,i)=>[String(i),imPlatform(x.platform)+' · '+x.address+(x.enabled?'':'（未启用）')])],'');
   const operation=selectField(panel,'权限操作',[['grant','授权'],['revoke','撤权']],'grant');
@@ -621,16 +625,20 @@ async function showIMAdmin(){
     control.id=id;control.parentElement.htmlFor=id;control.setAttribute('aria-label',label);
   }
   const feedback=E('p','','muted');feedback.setAttribute('role','status');
+  const refresh=button('刷新授权页面',()=>showIMAdmin());
   const save=button('保存即时通信权限',async()=>{
     if(!current()||!person.value||target.value===''){feedback.textContent='请选择用户和联系人。';return}
     const row=rows[Number(target.value)];if(!row)return;
     const allowed=operation.value==='grant';
     save.disabled=true;
+    refresh.disabled=true;
     try{
-      await api('/im/admin/grant','POST',{user_id:Number(person.value),platform:row.platform,address:row.address,allowed});
-      if(current()){feedback.textContent=allowed?'即时通信授权已保存。':'即时通信权限已撤销。';await loadList()}
-    }catch(e){if(current())feedback.textContent=e.message}
-    finally{save.disabled=false}
+      await api('/im/admin/grant','POST',{user_id:Number(person.value),platform:row.platform,address:row.address,allowed,expected_revision:revision});
+      if(current()){feedback.textContent=(allowed?'即时通信授权已保存。':'即时通信权限已撤销。')+' 请刷新授权页面后再操作。';await loadList()}
+    }catch(e){if(current())feedback.textContent=(e.status===409?'授权状态已变化，请核对当前状态。':e.message)+' 请刷新授权页面后再操作。'}
+    finally{refresh.disabled=false}
   },'primary');
-  panel.append(save,feedback);
+  // A submitted page is spent, even after an ambiguous transport failure.
+  // Refresh is explicit; never replay a stale or uncertain authorization.
+  panel.append(save,refresh,feedback);
 }

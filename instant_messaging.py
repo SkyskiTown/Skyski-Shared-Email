@@ -22,6 +22,7 @@ class History(Contact):
 class Grant(Contact):
     user_id:StrictInt=Field(gt=0)
     allowed:StrictBool
+    expected_revision:StrictInt=Field(ge=0,le=9007199254740991)
 
 class Empty(BaseModel):
     model_config=ConfigDict(extra="forbid")
@@ -171,7 +172,11 @@ def install(ctx):
 
     @app.get("/api/im/admin/contacts")
     def owner_contacts(u=Depends(ctx.admin)):
-        return call("/v1/admin/contacts",{},owner=True)
+        snapshot=call("/v1/admin/grant-snapshot",{},owner=True)
+        revision=snapshot.get("revision")
+        if type(revision) is not int or not 0<=revision<=9007199254740991 or not isinstance(snapshot.get("contacts"),list):
+            raise HTTPException(503,"即时通信授权版本不可用")
+        return snapshot
 
     @app.get("/api/im/admin/users")
     def owner_users(u=Depends(ctx.admin)):
@@ -193,8 +198,9 @@ def install(ctx):
                 require_reconciled(c,v.user_id)
             payload=v.model_dump(exclude={"user_id"})
             payload["actor"]="email:"+str(v.user_id)
-            # Fence a delayed grant against intervening Bridge revocation.
-            # Do not retry a stale request or fall back to an unversioned grant.
+            # The browser's expected_revision is retained in payload.
+            # The actor-specific version adds a second fence for the mutation.
+            # Do not refresh the page revision or retry a conflicting request.
             version=call("/v1/admin/grant-version",{"actor":payload["actor"]},owner=True).get("version")
             if type(version) is not int or version<0:
                 raise HTTPException(503,"即时通信授权版本不可用")

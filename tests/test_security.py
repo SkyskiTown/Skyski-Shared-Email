@@ -315,13 +315,20 @@ def test_im_deactivation_recovers_and_requires_new_grant(env,monkeypatch):
     monkeypatch.setenv("BRIDGE_IM_GATEWAY_KEY","g"*48)
     calls=[]
     offline=True
+    revision=0
     def bridge(path,body,owner=False):
+        nonlocal revision
         calls.append((path,body,owner))
         if path.endswith("revoke-actor"):
             if offline: raise HTTPException(503,"offline")
+            revision+=1
             return {"revoked":2,"cancelled":1}
         if path=="/v1/admin/grant-version":
             return {"version":1}
+        if path=="/v1/admin/grant-snapshot":
+            return {"contacts":[],"revision":revision}
+        if path=="/v1/admin/grant" and body["expected_revision"]!=revision:
+            raise HTTPException(409,"stale grant revision")
         return {"contacts":[]}
     monkeypatch.setattr(im,"call",bridge)
     assert post(admin,path,{"active":False,"current_password":PW}).status_code==200
@@ -332,7 +339,7 @@ def test_im_deactivation_recovers_and_requires_new_grant(env,monkeypatch):
     assert post(admin,path,{"active":True,"current_password":PW}).status_code==200
     assert signin(agent,"agent-one").status_code==200
     assert agent.get("/api/im/contacts").status_code==409
-    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True}
+    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True,"expected_revision":0}
     assert post(admin,"/api/im/admin/grant",grant).status_code==409
     assert other.get("/api/im/contacts").status_code==200
     # Durable recovery on the next attempt; no replay of a grant or send.
@@ -342,7 +349,9 @@ def test_im_deactivation_recovers_and_requires_new_grant(env,monkeypatch):
         assert not c.execute("SELECT 1 FROM im_revocations WHERE user_id=?",(target,)).fetchone()
         assert c.execute("SELECT 1 FROM audit WHERE action='im_revoke_all' AND detail=?",("email:"+str(target),)).fetchone()
     assert agent.get("/api/im/contacts").status_code==200
-    assert post(admin,"/api/im/admin/grant",grant).status_code==200
+    assert post(admin,"/api/im/admin/grant",grant).status_code==409
+    fresh=admin.get("/api/im/admin/contacts").json()["revision"]
+    assert post(admin,"/api/im/admin/grant",dict(grant,expected_revision=fresh)).status_code==200
     assert not im.reconcile_one(a,target)
 
 def test_im_disabled_deactivation_still_records_revocation(env,monkeypatch):
@@ -373,11 +382,11 @@ def test_im_grant_conflict_never_retries_or_falls_back(env,monkeypatch):
             raise HTTPException(409,"stale grant")
         raise AssertionError(path)
     monkeypatch.setattr(im,"call",bridge)
-    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True}
+    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True,"expected_revision":0}
     assert post(admin,"/api/im/admin/grant",grant).status_code==409
     assert calls==[
         ("/v1/admin/grant-version",{"actor":"email:"+str(target)},True),
-        ("/v1/admin/grant",{"actor":"email:"+str(target),"platform":"escargot","address":"peer@example.invalid","allowed":True,"expected_version":2},True)]
+        ("/v1/admin/grant",{"actor":"email:"+str(target),"platform":"escargot","address":"peer@example.invalid","allowed":True,"expected_version":2,"expected_revision":0},True)]
     with a.db() as c:
         assert c.execute("SELECT count(*) FROM audit WHERE action='im_grant'").fetchone()[0]==0
 
@@ -388,7 +397,7 @@ def test_im_invalid_version_fails_closed(env,monkeypatch):
     monkeypatch.setenv("BRIDGE_IM_ENABLED","true")
     monkeypatch.setenv("BRIDGE_IM_ADMIN_KEY","a"*48)
     monkeypatch.setenv("BRIDGE_IM_GATEWAY_KEY","g"*48)
-    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True}
+    grant={"platform":"escargot","address":"peer@example.invalid","user_id":target,"allowed":True,"expected_revision":0}
     for value in (None,True,-1,"1"):
         calls=[]
         def bridge(path,body,owner=False):
@@ -397,6 +406,23 @@ def test_im_invalid_version_fails_closed(env,monkeypatch):
         monkeypatch.setattr(im,"call",bridge)
         assert post(admin,"/api/im/admin/grant",grant).status_code==503
         assert calls==["/v1/admin/grant-version"]
+
+
+def test_im_snapshot_invalid_or_legacy_bridge_fails_closed(env,monkeypatch):
+    import instant_messaging as im
+    admin,agent,_,_=env
+    monkeypatch.setenv("BRIDGE_IM_ENABLED","true")
+    monkeypatch.setenv("BRIDGE_IM_ADMIN_KEY","a"*48)
+    monkeypatch.setenv("BRIDGE_IM_GATEWAY_KEY","g"*48)
+    assert agent.get("/api/im/admin/contacts").status_code==403
+    for snapshot in ({"contacts":[]}, {"revision":True,"contacts":[]},
+                     {"revision":-1,"contacts":[]}, {"revision":"1","contacts":[]},
+                     {"revision":9007199254740992,"contacts":[]}, {"revision":0,"contacts":None}):
+        def bridge(path,body,owner=False):
+            assert (path,body,owner)==("/v1/admin/grant-snapshot",{},True)
+            return snapshot
+        monkeypatch.setattr(im,"call",bridge)
+        assert admin.get("/api/im/admin/contacts").status_code==503
 
 
 @pytest.mark.parametrize("change",["disable","reset","unchanged"])
