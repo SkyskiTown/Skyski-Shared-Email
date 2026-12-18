@@ -124,6 +124,15 @@ def require_current(ctx,c,req,u,owner=False):
         (u["id"],ctx.digest(req.cookies.get("sid","")),time.time())).fetchone()
     if row is None:
         raise HTTPException(401,"请登录")
+    # Match the existing app.user SSO identity check under the transaction,
+    # not only the preliminary dependency check made outside the write lock.
+    binding=c.execute("SELECT subject FROM sso_sessions WHERE token=?",
+        (ctx.digest(req.cookies.get("sid","")),)).fetchone()
+    if ctx.MFA_MODE=="sso":
+        if binding is None or binding[0]!=req.state.sso_subject or req.state.sso_uid!=u["id"]:
+            raise HTTPException(401,"会话身份已变化")
+    elif binding is not None:
+        raise HTTPException(401,"会话身份已变化")
     if owner and row["role"]!="admin":
         raise HTTPException(403,"需要管理员权限")
 
@@ -184,6 +193,12 @@ def install(ctx):
                 require_reconciled(c,v.user_id)
             payload=v.model_dump(exclude={"user_id"})
             payload["actor"]="email:"+str(v.user_id)
+            # Fence a delayed grant against intervening Bridge revocation.
+            # Do not retry a stale request or fall back to an unversioned grant.
+            version=call("/v1/admin/grant-version",{"actor":payload["actor"]},owner=True).get("version")
+            if type(version) is not int or version<0:
+                raise HTTPException(503,"即时通信授权版本不可用")
+            payload["expected_version"]=version
             result=call("/v1/admin/grant",payload,owner=True)
             # Bridge maintains the grant audit; Email records the owner performing it.
             ctx.audit(c,u,None,"im_grant" if v.allowed else "im_revoke",payload["actor"])

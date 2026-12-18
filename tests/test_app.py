@@ -799,6 +799,8 @@ def test_im_integration_identity_permissions_and_disabled(clients,monkeypatch):
     calls=[]
     def fake(path,body,owner=False):
         calls.append((path,body,owner))
+        if path=="/v1/admin/grant-version":
+            return {"version":3}
         return {"job":7,"status":"pending"} if path.endswith("/send") else {"contacts":[]}
     monkeypatch.setattr(im,"call",fake)
     uid=alice.get("/api/me").json()["id"]
@@ -814,7 +816,8 @@ def test_im_integration_identity_permissions_and_disabled(clients,monkeypatch):
     assert bob.post("/api/im/admin/grant",json=grant,headers=H).status_code==403
     assert alice.get("/api/im/admin/users").status_code==403
     assert admin.post("/api/im/admin/grant",json=grant,headers=H).status_code==200
-    assert calls[-1]==("/v1/admin/grant",{"platform":"escargot","address":"peer@example.invalid","allowed":True,"actor":"email:"+str(uid)},True)
+    assert calls[-2]==("/v1/admin/grant-version",{"actor":"email:"+str(uid)},True)
+    assert calls[-1]==("/v1/admin/grant",{"platform":"escargot","address":"peer@example.invalid","allowed":True,"actor":"email:"+str(uid),"expected_version":3},True)
     assert admin.post("/api/im/admin/grant",json=dict(grant,user_id=999999),headers=H).status_code==400
     assert any(x["id"]==uid for x in admin.get("/api/im/admin/users").json()["users"])
     with a.db() as c:c.execute("UPDATE users SET active=0 WHERE id=?",(uid,))

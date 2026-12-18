@@ -8,6 +8,7 @@ on:
       - '.github/workflows/console-email-integration.yml'
       - 'app.py'
       - 'account_security.py'
+      - 'instant_messaging.py'
       - 'web_push.py'
       - 'static/**'
       - 'requirements*.txt'
